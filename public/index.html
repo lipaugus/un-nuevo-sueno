@@ -27,6 +27,13 @@
     <section id="sourceSelection" class="source-selection" hidden>
       <h3>Seleccionar listas y Watchlist</h3>
       <div id="listChoices" class="list-choices"></div>
+      <div class="manual-list-input">
+        <label for="manualListUrl">Agregar una lista pública por URL</label>
+        <div class="manual-list-controls">
+          <input type="url" id="manualListUrl" placeholder="https://letterboxd.com/usuario/list/mi-lista/">
+          <button type="button" id="addListBtn">Agregar lista</button>
+        </div>
+      </div>
       <button id="scrapeBtn">Cargar películas seleccionadas</button>
     </section>
 

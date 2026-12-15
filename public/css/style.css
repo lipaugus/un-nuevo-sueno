@@ -119,6 +119,28 @@ button:hover {
   overflow-wrap: anywhere;
 }
 
+.manual-list-input {
+  margin-bottom: 12px;
+}
+
+.manual-list-input > label {
+  display: block;
+  margin-bottom: 6px;
+  color: #cbd5e1;
+  font-size: 14px;
+}
+
+.manual-list-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.manual-list-controls input {
+  flex: 1;
+  min-width: 220px;
+}
+
 .filter-row {
   display: flex;
   gap: 16px;

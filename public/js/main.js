@@ -28,6 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.getElementById('loadBtn').addEventListener('click', discoverLists);
+  document.getElementById('addListBtn').addEventListener('click', addManualList);
   document.getElementById('scrapeBtn').addEventListener('click', () => processSelection(false));
   document.getElementById('refreshBtn').addEventListener('click', () => processSelection(true));
 
@@ -75,7 +76,11 @@ async function discoverLists() {
   try {
     updateStatus('Buscando listas públicas de Letterboxd...');
     const response = await fetch(`/api/lists?action=discover&username=${encodeURIComponent(username)}`);
-    if (!response.ok) throw new Error(`Error al buscar listas (${response.status})`);
+    if (!response.ok) {
+      const error = new Error(`Error al buscar listas (${response.status})`);
+      error.status = response.status;
+      throw error;
+    }
 
     const data = await response.json();
     renderListChoices(data.lists || []);
@@ -83,7 +88,14 @@ async function discoverLists() {
     document.getElementById('sourceSelection').hidden = false;
     updateStatus(`Se encontraron ${(data.lists || []).length} listas públicas.`);
   } catch (err) {
-    updateStatus(`Error: ${err.message}`);
+    if (err.status === 403) {
+      renderListChoices([]);
+      listsUsername = username;
+      document.getElementById('sourceSelection').hidden = false;
+      updateStatus('Letterboxd bloqueó la búsqueda automática de listas (403). Puedes cargar la Watchlist o agregar una lista pública por URL.');
+    } else {
+      updateStatus(`Error: ${err.message}`);
+    }
   }
 }
 
@@ -108,6 +120,58 @@ function renderListChoices(lists) {
     label.append(checkbox, title);
     container.appendChild(label);
   });
+}
+
+function addManualList() {
+  const username = document.getElementById('usernameInput').value.trim();
+  const listUrl = document.getElementById('manualListUrl').value.trim();
+  if (!username || listsUsername !== username) {
+    updateStatus('Primero busca las listas de este usuario.');
+    return;
+  }
+
+  let url;
+  try {
+    url = new URL(listUrl);
+  } catch (error) {
+    updateStatus('Ingresa una URL válida de una lista de Letterboxd.');
+    return;
+  }
+
+  const match = url.pathname.match(/^\/([^/]+)\/list\/([A-Za-z0-9-]+)(?:\/page\/\d+)?\/?$/);
+  if (
+    (url.hostname !== 'letterboxd.com' && url.hostname !== 'www.letterboxd.com') ||
+    url.protocol !== 'https:' ||
+    !match ||
+    match[1].toLowerCase() !== username.toLowerCase()
+  ) {
+    updateStatus('La URL debe ser una lista pública de Letterboxd perteneciente a este usuario.');
+    return;
+  }
+
+  const slug = match[2];
+  const container = document.getElementById('listChoices');
+  const value = `list:${slug}`;
+  let checkbox = Array.from(container.querySelectorAll('input[name="letterboxdSource"]'))
+    .find((item) => item.value === value);
+
+  if (!checkbox) {
+    const label = document.createElement('label');
+    label.className = 'list-choice';
+    checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.name = 'letterboxdSource';
+    checkbox.value = value;
+
+    const title = document.createElement('span');
+    title.textContent = slug;
+    label.append(checkbox, title);
+    container.appendChild(label);
+  }
+
+  checkbox.checked = true;
+  document.getElementById('manualListUrl').value = '';
+  updateStatus(`Lista "${slug}" agregada a la selección.`);
 }
 
 async function processSelection(forceRefresh) {
