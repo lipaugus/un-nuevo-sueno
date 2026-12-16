@@ -623,6 +623,17 @@ body.watchlist-page {
   text-align: center;
 }
 
+.watchlist-page .empty-results {
+  grid-column: 1 / -1;
+  margin: 12px 0;
+  padding: 28px 16px;
+  border: 1px dashed #45433c;
+  border-radius: 6px;
+  color: #a6a197;
+  font-size: 13px;
+  text-align: center;
+}
+
 .watchlist-page .movie-grid {
   width: 100%;
   max-width: none;

@@ -184,7 +184,7 @@ function titleFromSlug(slug) {
   return slug.replace(/-/g, ' ');
 }
 
-function addListUrl() {
+async function addListUrl() {
   const username = ensureActiveUser();
   if (!username) return;
 
@@ -216,7 +216,8 @@ function addListUrl() {
   input.value = '';
   renderListSources();
   saveUserState();
-  updateStatus(`Lista "${titleFromSlug(parsedUrl.slug)}" agregada y seleccionada. Usa "Cargar listas seleccionadas" para cargarla.`);
+  updateStatus(`Agregando y cargando "${titleFromSlug(parsedUrl.slug)}"...`);
+  await loadSelectedLists(false);
 }
 
 function renderListSources() {
@@ -493,9 +494,18 @@ async function updateCombinedMovies() {
     saveUserState();
     renderProvidersFilter();
     renderMovies();
-    updateStatus(result.unresolved.length > 0
-      ? `${result.unresolved.length} películas no se pudieron vincular con TMDB.`
-      : '');
+    const statusParts = [];
+    if (result.unresolved.length > 0) {
+      statusParts.push(`${result.unresolved.length} películas no se pudieron vincular con TMDB`);
+    }
+    if (result.detailFailures.length > 0) {
+      statusParts.push(`${result.detailFailures.length} películas no devolvieron detalles de TMDB`);
+    }
+    if (statusParts.length > 0) {
+      updateStatus(statusParts.join('; ') + '.');
+    } else {
+      updateStatus(`Se cargaron ${moviesData.length} películas.`);
+    }
   } catch (error) {
     updateStatus(`Error: ${error.message}`);
   }
@@ -533,6 +543,7 @@ async function resolveMovies(slugs) {
     .filter((slug) => mappings[slug])
     .map((slug) => ({ slug, tmdb_id: mappings[slug] }));
   const movieMap = new Map();
+  const detailFailures = [];
   const tmdbBatchSize = 5;
 
   for (let start = 0; start < mappedItems.length; start += tmdbBatchSize) {
@@ -544,37 +555,47 @@ async function resolveMovies(slugs) {
           fetch(`/api/tmdb?endpoint=details&tmdb_id=${item.tmdb_id}`),
           fetch(`/api/tmdb?endpoint=providers&tmdb_id=${item.tmdb_id}`)
         ]);
-        if (!detailsResponse.ok || !providersResponse.ok) return null;
+        if (!detailsResponse.ok || !providersResponse.ok) {
+          return { slug: item.slug, error: `TMDB respondió ${detailsResponse.status}/${providersResponse.status}` };
+        }
 
         const details = await detailsResponse.json();
         const providersData = await providersResponse.json();
+        if (!details.title) {
+          return { slug: item.slug, error: 'TMDB no devolvió detalles para esta película' };
+        }
+
         const providers = providersData.results && providersData.results.AR
           ? providersData.results.AR.flatrate || []
           : [];
         providers.sort((a, b) => a.display_priority - b.display_priority);
 
         return {
-          slug: item.slug,
-          tmdb_id: item.tmdb_id,
-          title: details.title,
-          poster_path: details.poster_path,
-          runtime: typeof details.runtime === 'number' ? details.runtime : 0,
-          genres: details.genres || [],
-          providers
+          movie: {
+            slug: item.slug,
+            tmdb_id: item.tmdb_id,
+            title: details.title,
+            poster_path: details.poster_path,
+            runtime: typeof details.runtime === 'number' ? details.runtime : 0,
+            genres: details.genres || [],
+            providers
+          }
         };
       } catch (error) {
-        return null;
+        return { slug: item.slug, error: error.message };
       }
     }));
 
-    results.forEach((movie) => {
-      if (movie && !movieMap.has(movie.tmdb_id)) {
-        movieMap.set(movie.tmdb_id, movie);
+    results.forEach((result) => {
+      if (result && result.movie && !movieMap.has(result.movie.tmdb_id)) {
+        movieMap.set(result.movie.tmdb_id, result.movie);
+      } else if (result && result.error) {
+        detailFailures.push(result);
       }
     });
   }
 
-  return { movies: Array.from(movieMap.values()), unresolved };
+  return { movies: Array.from(movieMap.values()), unresolved, detailFailures };
 }
 
 function showCachedSelection() {
@@ -619,10 +640,14 @@ function renderProvidersFilter() {
     });
   });
 
+  const availableProviderIds = new Set(providersMap.keys());
+  selectedProviders = selectedProviders.filter((id) => availableProviderIds.has(id));
+
   providersMap.forEach((provider) => {
     const button = document.createElement('button');
     button.className = 'provider-btn';
     button.type = 'button';
+    button.classList.toggle('active', selectedProviders.includes(provider.provider_id));
     button.title = provider.provider_name;
     button.setAttribute('aria-label', provider.provider_name);
     button.innerHTML = `<img src="${TMDB_IMAGE_BASE}${provider.logo_path}" alt="${provider.provider_name}">`;
@@ -640,6 +665,7 @@ function renderProvidersFilter() {
 function renderMovies() {
   const grid = document.getElementById('movieGrid');
   grid.innerHTML = '';
+  let visibleCount = 0;
   const minRuntime = parseInt(document.getElementById('minRuntime').value, 10);
   const maxRuntime = parseInt(document.getElementById('maxRuntime').value, 10);
 
@@ -679,5 +705,15 @@ function renderMovies() {
     info.append(title, runtimeText, providerList);
     card.append(poster, info);
     grid.appendChild(card);
+    visibleCount++;
   });
+
+  if (visibleCount === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-results';
+    empty.textContent = moviesData.length > 0
+      ? 'Ninguna película coincide con los filtros actuales.'
+      : 'Carga la Watchlist o añade una lista para ver películas.';
+    grid.appendChild(empty);
+  }
 }
