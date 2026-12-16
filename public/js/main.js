@@ -514,7 +514,10 @@ async function resolveMovies(slugs) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ slugs: batch })
     });
-    if (!response.ok) throw new Error(`Error al obtener los IDs de TMDB (${response.status})`);
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `Error al obtener los IDs de TMDB (${response.status})`);
+    }
 
     const data = await response.json();
     (data.mapping || []).forEach((item) => {
