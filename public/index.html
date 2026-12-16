@@ -3,57 +3,77 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Letterboxd Watchlist & Streaming</title>
+  <title>Watchlist y listas — Letterboxd</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
-  <header>
-    <nav>
-      <a href="index.html" class="active">Watchlist</a>
-      <a href="lucas.html">Diario de Lucas</a>
-      <a href="releases.html">Próximos Estrenos</a>
-    </nav>
-    <h1>Mi Watchlist y Streaming</h1>
-  </header>
+<body class="watchlist-page">
+  <div class="page-shell">
+    <header class="site-header">
+      <nav class="site-nav" aria-label="Navegación principal">
+        <a href="index.html" class="active">Watchlist</a>
+        <a href="lucas.html">Diario de Lucas</a>
+        <a href="releases.html">Próximos Estrenos</a>
+      </nav>
+      <p class="eyebrow">LETTERBOXD · TU COLECCIÓN</p>
+      <h1>Una película para después.</h1>
+      <p class="intro">Carga tu Watchlist y añade las listas que quieras consultar.</p>
+    </header>
 
-  <div class="controls">
-    <div class="input-group">
-      <label for="usernameInput">Usuario Letterboxd:</label>
-      <input type="text" id="usernameInput" placeholder="Ej: tu_usuario">
-      <button id="loadBtn">Buscar listas públicas</button>
-      <button id="refreshBtn">Forzar actualización</button>
-    </div>
-
-    <section id="sourceSelection" class="source-selection" hidden>
-      <h3>Seleccionar listas y Watchlist</h3>
-      <div id="listChoices" class="list-choices"></div>
-      <div class="manual-list-input">
-        <label for="manualListUrl">Agregar una lista pública por URL</label>
-        <div class="manual-list-controls">
-          <input type="url" id="manualListUrl" placeholder="https://letterboxd.com/usuario/list/mi-lista/">
-          <button type="button" id="addListBtn">Agregar lista</button>
+    <main class="page-main">
+      <section class="controls" aria-label="Carga y filtros">
+        <div class="panel watchlist-panel">
+          <label for="usernameInput">Usuario de Letterboxd</label>
+          <div class="username-controls">
+            <input type="text" id="usernameInput" placeholder="tu_usuario" autocomplete="username">
+            <button id="loadBtn" type="button">Cargar Watchlist</button>
+            <button id="refreshBtn" class="button-secondary" type="button">Actualizar Watchlist</button>
+          </div>
         </div>
-      </div>
-      <button id="scrapeBtn">Cargar películas seleccionadas</button>
-    </section>
 
-    <div class="filter-row">
-      <div class="runtime-filter-group">
-        <label>Duración (minutos):</label>
-        <div class="runtime-inputs">
-          <input type="range" id="minRuntime" min="0" max="240" value="0" step="5">
-          <input type="range" id="maxRuntime" min="0" max="240" value="240" step="5">
-        </div>
-        <span id="runtimeDisplay" class="runtime-value">0 min - 240+ min</span>
-      </div>
-    </div>
+        <section class="panel list-panel" aria-labelledby="listsHeading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">OPCIONAL</p>
+              <h2 id="listsHeading">Añadir listas</h2>
+            </div>
+            <span class="section-note">Hasta 20 listas guardadas</span>
+          </div>
+          <label for="manualListUrl">URL pública de una lista</label>
+          <div class="manual-list-controls">
+            <input type="url" id="manualListUrl" placeholder="letterboxd.com/usuario/list/nombre/" autocomplete="url">
+            <button type="button" id="addListBtn" class="button-secondary">Añadir URL</button>
+          </div>
+          <div id="listChoices" class="list-choices" aria-live="polite"></div>
+          <div class="list-actions">
+            <button id="scrapeBtn" type="button" disabled>Cargar listas seleccionadas</button>
+            <button id="refreshListsBtn" type="button" class="button-secondary" disabled>Forzar actualización</button>
+          </div>
+        </section>
 
-    <h3>Filtrar por Servicios de Streaming</h3>
-    <div id="streamingFilters" class="streaming-filters"></div>
+        <section class="filters-panel" aria-label="Filtros de películas">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">EXPLORAR</p>
+              <h2>Filtros</h2>
+            </div>
+            <h3>Servicios de streaming</h3>
+          </div>
+          <div class="runtime-filter-group">
+            <label for="minRuntime">Duración</label>
+            <div class="runtime-inputs">
+              <input type="range" id="minRuntime" min="0" max="240" value="0" step="5" aria-label="Duración mínima">
+              <input type="range" id="maxRuntime" min="0" max="240" value="240" step="5" aria-label="Duración máxima">
+            </div>
+            <span id="runtimeDisplay" class="runtime-value">0 min — 240+ min</span>
+          </div>
+          <div id="streamingFilters" class="streaming-filters"></div>
+        </section>
+      </section>
+
+      <p id="statusMessage" role="status" aria-live="polite"></p>
+      <div id="movieGrid" class="movie-grid"></div>
+    </main>
   </div>
-
-  <div id="statusMessage"></div>
-  <div id="movieGrid" class="movie-grid"></div>
 
   <script src="js/main.js"></script>
 </body>

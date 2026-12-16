@@ -311,3 +311,379 @@ button:hover {
   font-size: 13px;
   min-width: 120px;
 }
+
+body.watchlist-page {
+  min-height: 100vh;
+  padding: 38px 24px 64px;
+  background: #11110f;
+  color: #dedbd3;
+  font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+.watchlist-page .page-shell {
+  width: min(100%, 1080px);
+  margin: 0 auto;
+}
+
+.watchlist-page .site-header {
+  max-width: 760px;
+  margin: 0 auto 36px;
+  text-align: center;
+}
+
+.watchlist-page .site-nav {
+  justify-content: center;
+  gap: 24px;
+  margin-bottom: 42px;
+  border-bottom-color: #34332e;
+}
+
+.watchlist-page .site-nav a {
+  color: #99968d;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.watchlist-page .site-nav a:hover,
+.watchlist-page .site-nav a.active {
+  color: #e7a65b;
+}
+
+.watchlist-page .eyebrow {
+  margin: 0 0 8px;
+  color: #d29a59;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.19em;
+}
+
+.watchlist-page .site-header h1 {
+  color: #f0ede5;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(32px, 5vw, 48px);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.watchlist-page .intro {
+  margin: 12px 0 0;
+  color: #a6a197;
+  font-size: 15px;
+}
+
+.watchlist-page .page-main {
+  width: min(100%, 860px);
+  margin: 0 auto;
+}
+
+.watchlist-page .controls {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #191916;
+  border: 1px solid #34332e;
+  border-radius: 10px;
+}
+
+.watchlist-page .panel,
+.watchlist-page .filters-panel {
+  padding: 24px 28px;
+}
+
+.watchlist-page .watchlist-panel {
+  border-bottom: 1px solid #34332e;
+}
+
+.watchlist-page .watchlist-panel > label,
+.watchlist-page .list-panel > label {
+  display: block;
+  margin-bottom: 8px;
+  color: #c9c4b8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.watchlist-page .username-controls,
+.watchlist-page .manual-list-controls,
+.watchlist-page .list-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.watchlist-page input[type="text"],
+.watchlist-page input[type="url"] {
+  min-width: 0;
+  padding: 11px 13px;
+  background: #10100f;
+  border: 1px solid #45433c;
+  border-radius: 5px;
+  color: #f0ede5;
+  font: inherit;
+  font-size: 14px;
+}
+
+.watchlist-page .username-controls input {
+  flex: 1 1 200px;
+}
+
+.watchlist-page .manual-list-controls input {
+  flex: 1 1 280px;
+}
+
+.watchlist-page input[type="text"]:focus,
+.watchlist-page input[type="url"]:focus {
+  border-color: #d29a59;
+  outline: 2px solid #d29a5933;
+}
+
+.watchlist-page button {
+  padding: 10px 15px;
+  background: #d59a55;
+  border: 1px solid #d59a55;
+  border-radius: 5px;
+  color: #20170d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.watchlist-page button:hover:not(:disabled) {
+  background: #e4ad6c;
+  border-color: #e4ad6c;
+}
+
+.watchlist-page button.button-secondary {
+  background: transparent;
+  border-color: #514d43;
+  color: #d2cfc6;
+}
+
+.watchlist-page button.button-secondary:hover:not(:disabled) {
+  background: #282720;
+  border-color: #817865;
+}
+
+.watchlist-page button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.watchlist-page .list-panel {
+  border-bottom: 1px solid #34332e;
+}
+
+.watchlist-page .section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.watchlist-page .section-heading h2 {
+  margin: 0;
+  color: #efede6;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 23px;
+  font-weight: 400;
+}
+
+.watchlist-page .section-heading h3 {
+  margin: 0;
+  color: #c9c4b8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.watchlist-page .section-note {
+  color: #87847c;
+  font-size: 11px;
+}
+
+.watchlist-page .list-choices {
+  display: grid;
+  gap: 7px;
+  margin: 14px 0;
+}
+
+.watchlist-page .list-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #141412;
+  border: 1px solid #302f2a;
+  border-radius: 5px;
+  color: #e1ded6;
+  font-size: 13px;
+}
+
+.watchlist-page .list-choice input {
+  accent-color: #d59a55;
+}
+
+.watchlist-page .list-choice a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.watchlist-page .list-choice a:hover {
+  color: #e4ad6c;
+}
+
+.watchlist-page .list-choice .list-state {
+  margin-left: auto;
+  color: #88847a;
+  font-size: 11px;
+}
+
+.watchlist-page .list-remove {
+  padding: 4px 8px;
+  background: transparent;
+  border: 0;
+  color: #a7a196;
+  font-size: 11px;
+}
+
+.watchlist-page .list-remove:hover:not(:disabled) {
+  background: transparent;
+  color: #efb4a8;
+}
+
+.watchlist-page .list-actions {
+  margin-top: 12px;
+}
+
+.watchlist-page .filters-panel {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(220px, 1fr);
+  align-items: start;
+  gap: 12px 24px;
+}
+
+.watchlist-page .filters-panel .section-heading {
+  display: contents;
+}
+
+.watchlist-page .runtime-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.watchlist-page .runtime-filter-group label {
+  color: #c9c4b8;
+  font-size: 12px;
+}
+
+.watchlist-page .runtime-inputs input[type="range"] {
+  width: 90px;
+  accent-color: #d59a55;
+}
+
+.watchlist-page .runtime-value {
+  min-width: 0;
+  color: #b7b1a6;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.watchlist-page .streaming-filters {
+  grid-column: 2;
+  margin-top: -28px;
+}
+
+.watchlist-page .provider-btn {
+  padding: 2px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.watchlist-page .provider-btn img {
+  width: 32px;
+  height: 32px;
+}
+
+.watchlist-page #statusMessage {
+  width: min(100%, 860px);
+  min-height: 22px;
+  margin: 16px auto;
+  color: #d5a467;
+  font-size: 12px;
+  text-align: center;
+}
+
+.watchlist-page .movie-grid {
+  width: 100%;
+  max-width: none;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 18px;
+}
+
+.watchlist-page .movie-card {
+  background: #191916;
+  border: 1px solid #34332e;
+  border-radius: 5px;
+}
+
+.watchlist-page .movie-card img.poster {
+  background: #10100f;
+}
+
+.watchlist-page .movie-info h4 {
+  color: #e9e5dc;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.watchlist-page .movie-info p {
+  color: #a6a197;
+}
+
+@media (max-width: 640px) {
+  body.watchlist-page {
+    padding: 22px 14px 40px;
+  }
+
+  .watchlist-page .site-nav {
+    gap: 14px;
+    margin-bottom: 32px;
+  }
+
+  .watchlist-page .site-nav a {
+    font-size: 11px;
+  }
+
+  .watchlist-page .panel,
+  .watchlist-page .filters-panel {
+    padding: 20px 17px;
+  }
+
+  .watchlist-page .filters-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .watchlist-page .filters-panel .section-heading {
+    display: flex;
+  }
+
+  .watchlist-page .streaming-filters {
+    grid-column: 1;
+    margin-top: 0;
+  }
+
+  .watchlist-page .movie-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
