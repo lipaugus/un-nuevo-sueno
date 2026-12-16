@@ -50,11 +50,11 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: 'Lista de slugs inválida o requerida' });
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = process.env.SUPABASE_API_URL || process.env.SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_API_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !supabaseKey) {
     return res.status(500).json({
-      error: 'SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY deben configurarse en el entorno'
+      error: 'Configura SUPABASE_API_URL y SUPABASE_API_KEY (o sus alias SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY) en el entorno'
     });
   }
 
