@@ -1,12 +1,17 @@
-const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
+const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w342';
 const MAX_SAVED_LISTS = 20;
 const MAX_SAVED_FILMS = 10000;
-const MAX_SAVED_MOVIES = 1000;
+const MAX_SAVED_MOVIES = 800;
 
 let moviesData = [];
-let selectedProviders = [];
 let activeUsername = '';
 let userState = createEmptyState();
+let countries = [{ iso_3166_1: 'AR', name: 'Argentina' }];
+let countryNames = new Map([['AR', 'Argentina']]);
+let genreStates = new Map();
+let originStates = new Map();
+let selectedLanguages = new Set();
+let selectedProviders = new Set();
 
 document.addEventListener('DOMContentLoaded', () => {
   const savedUsername = localStorage.getItem('lboxd_username');
@@ -15,24 +20,56 @@ document.addEventListener('DOMContentLoaded', () => {
     activateUser(savedUsername);
   } else {
     renderListSources();
+    renderMovies();
   }
 
   document.getElementById('loadBtn').addEventListener('click', () => loadWatchlist(false));
-  document.getElementById('refreshBtn').addEventListener('click', () => loadWatchlist(true));
+  document.getElementById('refreshBtn').addEventListener('click', refreshEverything);
   document.getElementById('addListBtn').addEventListener('click', addListUrl);
   document.getElementById('scrapeBtn').addEventListener('click', () => loadSelectedLists(false));
   document.getElementById('refreshListsBtn').addEventListener('click', () => loadSelectedLists(true));
   document.getElementById('usernameInput').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') loadWatchlist(false);
   });
+  document.getElementById('manualListUrl').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') addListUrl();
+  });
 
-  document.getElementById('minRuntime').addEventListener('input', handleRuntimeChange);
-  document.getElementById('maxRuntime').addEventListener('input', handleRuntimeChange);
+  document.getElementById('releaseCountry').addEventListener('change', (event) => {
+    localStorage.setItem('tmdb_release_country', event.target.value);
+    renderFilterOptions();
+    renderMovies();
+  });
+  document.getElementById('maxRuntime').addEventListener('input', () => {
+    renderRuntimeLabel();
+    renderMovies();
+  });
+  document.getElementById('releasedDigital').addEventListener('change', renderMovies);
+  document.getElementById('releasedTheatrically').addEventListener('change', renderMovies);
+  document.getElementById('sortOrder').addEventListener('change', renderMovies);
+  document.getElementById('closeDialog').addEventListener('click', () => {
+    document.getElementById('movieDialog').close();
+  });
+  document.getElementById('movieDialog').addEventListener('click', (event) => {
+    const dialog = event.currentTarget;
+    const bounds = dialog.getBoundingClientRect();
+    if (
+      event.clientX < bounds.left ||
+      event.clientX > bounds.right ||
+      event.clientY < bounds.top ||
+      event.clientY > bounds.bottom
+    ) {
+      dialog.close();
+    }
+  });
+
+  renderRuntimeLabel();
+  loadCountries();
 });
 
 function createEmptyState() {
   return {
-    version: 2,
+    version: 3,
     watchlist: null,
     lists: [],
     selectedListSlugs: [],
@@ -42,11 +79,15 @@ function createEmptyState() {
 }
 
 function stateStorageKey(username) {
+  return `letterboxd_state_v3_${encodeURIComponent(username)}`;
+}
+
+function oldStateStorageKey(username) {
   return `letterboxd_state_v2_${encodeURIComponent(username)}`;
 }
 
 function cleanLegacyCaches(username) {
-  const oldKeys = [`watchlist_data_${username}`];
+  const oldKeys = [`watchlist_data_${username}`, oldStateStorageKey(username)];
   const oldPrefix = `letterboxd_data_${username}_`;
 
   for (let index = localStorage.length - 1; index >= 0; index--) {
@@ -57,44 +98,74 @@ function cleanLegacyCaches(username) {
   }
 }
 
+function validCachedMovie(movie) {
+  return movie &&
+    typeof movie.title === 'string' &&
+    Array.isArray(movie.genres) &&
+    movie.theatricalDates &&
+    movie.providersByCountry;
+}
+
+function sanitizeSavedState(parsed, username, allowMovieCache) {
+  if (!parsed || !Array.isArray(parsed.lists)) return null;
+
+  const lists = parsed.lists
+    .map((list) => {
+      const parsedUrl = list && parseListUrl(list.url, username);
+      if (!parsedUrl) return null;
+      return {
+        ...parsedUrl,
+        title: typeof list.title === 'string' ? list.title : titleFromSlug(parsedUrl.slug),
+        films: Array.isArray(list.films) ? list.films : null,
+        updatedAt: Number(list.updatedAt) || 0
+      };
+    })
+    .filter(Boolean)
+    .slice(0, MAX_SAVED_LISTS);
+
+  const parsedMovies = Array.isArray(parsed.movies) ? parsed.movies : [];
+  const cachedMovies = allowMovieCache
+    ? parsedMovies.filter(validCachedMovie).slice(0, MAX_SAVED_MOVIES)
+    : [];
+  const movieCacheKey = allowMovieCache && cachedMovies.length === parsedMovies.length
+    ? parsed.movieCacheKey || ''
+    : '';
+
+  return {
+    version: 3,
+    watchlist: parsed.watchlist && Array.isArray(parsed.watchlist.films)
+      ? {
+        films: parsed.watchlist.films,
+        updatedAt: Number(parsed.watchlist.updatedAt) || 0
+      }
+      : null,
+    lists,
+    selectedListSlugs: Array.isArray(parsed.selectedListSlugs)
+      ? parsed.selectedListSlugs.filter((slug) => lists.some((list) => list.slug === slug))
+      : [],
+    movies: cachedMovies,
+    movieCacheKey: typeof movieCacheKey === 'string' ? movieCacheKey : ''
+  };
+}
+
 function loadUserState(username) {
   const saved = localStorage.getItem(stateStorageKey(username));
   if (saved) {
     try {
-      const parsed = JSON.parse(saved);
-      if (parsed.version === 2 && Array.isArray(parsed.lists)) {
-        const lists = parsed.lists
-          .map((list) => {
-            const parsedUrl = list && parseListUrl(list.url, username);
-            if (!parsedUrl) return null;
-            return {
-              ...parsedUrl,
-              title: typeof list.title === 'string' ? list.title : titleFromSlug(parsedUrl.slug),
-              films: Array.isArray(list.films) ? list.films : null,
-              updatedAt: Number(list.updatedAt) || 0
-            };
-          })
-          .filter(Boolean)
-          .slice(0, MAX_SAVED_LISTS);
-
-        return {
-          version: 2,
-          watchlist: parsed.watchlist && Array.isArray(parsed.watchlist.films)
-            ? {
-              films: parsed.watchlist.films,
-              updatedAt: Number(parsed.watchlist.updatedAt) || 0
-            }
-            : null,
-          lists,
-          selectedListSlugs: Array.isArray(parsed.selectedListSlugs)
-            ? parsed.selectedListSlugs.filter((slug) => lists.some((list) => list.slug === slug))
-            : [],
-          movies: Array.isArray(parsed.movies) ? parsed.movies : [],
-          movieCacheKey: typeof parsed.movieCacheKey === 'string' ? parsed.movieCacheKey : ''
-        };
-      }
+      const state = sanitizeSavedState(JSON.parse(saved), username, true);
+      if (state) return state;
     } catch (error) {
       localStorage.removeItem(stateStorageKey(username));
+    }
+  }
+
+  const oldSaved = localStorage.getItem(oldStateStorageKey(username));
+  if (oldSaved) {
+    try {
+      const state = sanitizeSavedState(JSON.parse(oldSaved), username, false);
+      if (state) return state;
+    } catch (error) {
+      localStorage.removeItem(oldStateStorageKey(username));
     }
   }
 
@@ -104,20 +175,17 @@ function loadUserState(username) {
     try {
       const legacyMovies = JSON.parse(legacyWatchlist);
       if (Array.isArray(legacyMovies)) {
-        migratedState.movies = legacyMovies;
         const filmSlugs = Array.from(new Set(
           legacyMovies.map((movie) => movie.slug).filter(Boolean)
         ));
         if (filmSlugs.length > 0) {
           migratedState.watchlist = { films: filmSlugs, updatedAt: 0 };
-          migratedState.movieCacheKey = getMovieCacheKey(['watchlist'], filmSlugs);
         }
       }
     } catch (error) {
       localStorage.removeItem(`watchlist_data_${username}`);
     }
   }
-
   return migratedState;
 }
 
@@ -130,17 +198,21 @@ function activateUser(username) {
   localStorage.setItem('lboxd_username', username);
   cleanLegacyCaches(username);
   if (!hasSavedState) saveUserState();
+
   moviesData = userState.movies;
-  selectedProviders = [];
+  genreStates = new Map();
+  originStates = new Map();
+  selectedLanguages = new Set();
+  selectedProviders = new Set();
   renderListSources();
-  renderProvidersFilter();
+  renderFilterOptions();
   renderMovies();
 }
 
 function ensureActiveUser() {
   const username = document.getElementById('usernameInput').value.trim();
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(username)) {
-    updateStatus('Ingresa un usuario válido de Letterboxd.');
+    setStatus('Ingresa un usuario válido de Letterboxd.');
     return null;
   }
 
@@ -191,13 +263,13 @@ async function addListUrl() {
   const input = document.getElementById('manualListUrl');
   const parsedUrl = parseListUrl(input.value, username);
   if (!parsedUrl) {
-    updateStatus('Ingresa una URL pública de lista de este usuario, como letterboxd.com/usuario/list/nombre/.');
+    setStatus('Ingresa una URL pública de lista de este usuario, como letterboxd.com/usuario/list/nombre/.');
     return;
   }
 
   const existing = userState.lists.find((list) => list.slug === parsedUrl.slug);
   if (!existing && userState.lists.length >= MAX_SAVED_LISTS) {
-    updateStatus(`Puedes guardar hasta ${MAX_SAVED_LISTS} listas en este dispositivo.`);
+    setStatus(`Puedes guardar hasta ${MAX_SAVED_LISTS} listas en este dispositivo.`);
     return;
   }
 
@@ -216,7 +288,7 @@ async function addListUrl() {
   input.value = '';
   renderListSources();
   saveUserState();
-  updateStatus(`Agregando y cargando "${titleFromSlug(parsedUrl.slug)}"...`);
+  setStatus(`Agregando y cargando "${titleFromSlug(parsedUrl.slug)}"...`);
   await loadSelectedLists(false);
 }
 
@@ -289,7 +361,7 @@ function removeList(slug) {
   renderListSources();
   saveUserState();
   showCachedSelection();
-  updateStatus('Lista quitada de este dispositivo.');
+  setStatus('Lista quitada de este dispositivo.');
 }
 
 function getLocalMappings() {
@@ -315,7 +387,7 @@ function saveLocalMappings(newMappings) {
   try {
     localStorage.setItem('lboxd_tmdb_mappings', JSON.stringify(trimmed));
   } catch (error) {
-    updateStatus('No se pudieron guardar algunos mapeos localmente; puedes continuar usando los datos de esta sesión.');
+    setStatus('No se pudieron guardar algunos mapeos localmente; puedes continuar usando los datos de esta sesión.');
   }
 }
 
@@ -334,24 +406,23 @@ function saveUserState() {
   }
 
   const snapshot = {
-    version: 2,
+    version: 3,
     watchlist: copySource(userState.watchlist),
     lists: userState.lists.slice(0, MAX_SAVED_LISTS).map(copySource),
     selectedListSlugs: userState.selectedListSlugs,
     movies: userState.movies.length <= MAX_SAVED_MOVIES ? userState.movies : [],
     movieCacheKey: userState.movieCacheKey
   };
-
   if (userState.movies.length > MAX_SAVED_MOVIES) skippedFilmCache = true;
 
   try {
     localStorage.setItem(stateStorageKey(activeUsername), JSON.stringify(snapshot));
     if (skippedFilmCache) {
-      updateStatus('Contenido actualizado. Algunas listas son demasiado grandes para guardarse completas en este dispositivo.');
+      setStatus('Algunas películas no se guardaron en la caché para mantenerla liviana.');
     }
   } catch (error) {
     const lightSnapshot = {
-      version: 2,
+      version: 3,
       watchlist: userState.watchlist ? { ...userState.watchlist, films: null } : null,
       lists: userState.lists.map((list) => ({ ...list, films: null })),
       selectedListSlugs: userState.selectedListSlugs,
@@ -360,10 +431,43 @@ function saveUserState() {
     };
     try {
       localStorage.setItem(stateStorageKey(activeUsername), JSON.stringify(lightSnapshot));
-      updateStatus('El almacenamiento del dispositivo está lleno. Se guardaron las URL, pero no el contenido.');
+      setStatus('El almacenamiento está lleno. Se guardaron las URL, pero no el contenido.');
     } catch (storageError) {
-      updateStatus('No se pudo guardar la información en este dispositivo.');
+      setStatus('No se pudo guardar la información en este dispositivo.');
     }
+  }
+}
+
+async function loadCountries() {
+  const savedCountry = localStorage.getItem('tmdb_release_country') || 'AR';
+  try {
+    const response = await fetch('/api/tmdb?endpoint=countries');
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `TMDB respondió ${response.status}`);
+    }
+
+    const data = await response.json();
+    countries = Array.isArray(data) ? data : countries;
+    if (!countries.some((country) => country.iso_3166_1 === 'AR')) {
+      countries.push({ iso_3166_1: 'AR', name: 'Argentina' });
+    }
+    countries.sort((left, right) => left.name.localeCompare(right.name));
+    countryNames = new Map(countries.map((country) => [country.iso_3166_1, country.name]));
+
+    const countrySelect = document.getElementById('releaseCountry');
+    countrySelect.replaceChildren();
+    countries.forEach((country) => {
+      const option = document.createElement('option');
+      option.value = country.iso_3166_1;
+      option.textContent = country.name;
+      countrySelect.appendChild(option);
+    });
+    countrySelect.value = countryNames.has(savedCountry) ? savedCountry : 'AR';
+    renderFilterOptions();
+    renderMovies();
+  } catch (error) {
+    setStatus(`No se pudo cargar la lista de países de TMDB: ${error.message}`);
   }
 }
 
@@ -373,11 +477,11 @@ async function loadWatchlist(forceRefresh) {
 
   try {
     if (!forceRefresh && userState.watchlist && Array.isArray(userState.watchlist.films)) {
-      updateStatus('Usando la Watchlist guardada en este dispositivo...');
+      setStatus('Usando la Watchlist guardada en este dispositivo.');
     } else {
-      updateStatus('Obteniendo Watchlist de Letterboxd...');
+      setProgress(5, 'Obteniendo Watchlist de Letterboxd...');
       const response = await fetch(`/api/watchlist?username=${encodeURIComponent(username)}`);
-      if (!response.ok) throw new Error(`Error en Watchlist (${response.status})`);
+      if (!response.ok) throw await responseError(response, 'Error al obtener la Watchlist');
       const data = await response.json();
       userState.watchlist = {
         films: Array.from(new Set(data.watchlist || [])),
@@ -388,7 +492,42 @@ async function loadWatchlist(forceRefresh) {
 
     await updateCombinedMovies();
   } catch (error) {
-    updateStatus(`Error: ${error.message}`);
+    setStatus(`Error: ${error.message}`);
+  }
+}
+
+async function refreshEverything() {
+  const username = ensureActiveUser();
+  if (!username) return;
+
+  try {
+    setProgress(5, 'Actualizando Watchlist de Letterboxd...');
+    const watchlistResponse = await fetch(`/api/watchlist?username=${encodeURIComponent(username)}`);
+    if (!watchlistResponse.ok) {
+      throw await responseError(watchlistResponse, 'Error al actualizar la Watchlist');
+    }
+    const watchlistData = await watchlistResponse.json();
+    userState.watchlist = {
+      films: Array.from(new Set(watchlistData.watchlist || [])),
+      updatedAt: Date.now()
+    };
+
+    const selectedLists = userState.lists.filter(
+      (list) => userState.selectedListSlugs.includes(list.slug)
+    );
+    for (let index = 0; index < selectedLists.length; index++) {
+      setProgress(
+        10 + Math.round((index / Math.max(selectedLists.length, 1)) * 20),
+        `Actualizando lista ${index + 1} de ${selectedLists.length}...`
+      );
+      await scrapeList(selectedLists[index]);
+    }
+
+    saveUserState();
+    renderListSources();
+    await updateCombinedMovies();
+  } catch (error) {
+    setStatus(`Error: ${error.message}`);
   }
 }
 
@@ -400,34 +539,41 @@ async function loadSelectedLists(forceRefresh) {
     (list) => userState.selectedListSlugs.includes(list.slug)
   );
   if (selectedLists.length === 0) {
-    updateStatus('Añade y selecciona al menos una lista.');
+    setStatus('Añade y selecciona al menos una lista.');
     return;
   }
 
   try {
-    for (const list of selectedLists) {
+    for (let index = 0; index < selectedLists.length; index++) {
+      const list = selectedLists[index];
       if (!forceRefresh && Array.isArray(list.films)) continue;
-
-      updateStatus(`${forceRefresh ? 'Actualizando' : 'Cargando'} "${list.title}"...`);
-      const params = new URLSearchParams({
-        action: 'films',
-        username: list.owner,
-        list: list.slug
-      });
-      const response = await fetch(`/api/lists?${params}`);
-      if (!response.ok) throw new Error(`Error en "${list.title}" (${response.status})`);
-
-      const data = await response.json();
-      list.films = Array.from(new Set(data.films || []));
-      list.updatedAt = Date.now();
+      setProgress(
+        5 + Math.round((index / Math.max(selectedLists.length, 1)) * 25),
+        `${forceRefresh ? 'Actualizando' : 'Cargando'} "${list.title}"...`
+      );
+      await scrapeList(list);
       saveUserState();
     }
 
     renderListSources();
     await updateCombinedMovies();
   } catch (error) {
-    updateStatus(`Error: ${error.message}`);
+    setStatus(`Error: ${error.message}`);
   }
+}
+
+async function scrapeList(list) {
+  const params = new URLSearchParams({
+    action: 'films',
+    username: list.owner,
+    list: list.slug
+  });
+  const response = await fetch(`/api/lists?${params}`);
+  if (!response.ok) throw await responseError(response, `Error en "${list.title}"`);
+
+  const data = await response.json();
+  list.films = Array.from(new Set(data.films || []));
+  list.updatedAt = Date.now();
 }
 
 function getSelectedSources() {
@@ -471,18 +617,18 @@ async function updateCombinedMovies() {
     userState.movies = [];
     userState.movieCacheKey = getMovieCacheKey(sourceIds, slugs);
     saveUserState();
-    renderProvidersFilter();
+    renderFilterOptions();
     renderMovies();
-    updateStatus('No hay películas en las fuentes cargadas.');
+    setStatus('No hay películas en las fuentes cargadas.');
     return;
   }
 
   const cacheKey = getMovieCacheKey(sourceIds, slugs);
   if (userState.movieCacheKey === cacheKey && userState.movies.length > 0) {
     moviesData = userState.movies;
-    renderProvidersFilter();
+    renderFilterOptions();
     renderMovies();
-    updateStatus('');
+    setStatus(`Se cargaron ${moviesData.length} películas guardadas.`);
     return;
   }
 
@@ -492,8 +638,9 @@ async function updateCombinedMovies() {
     userState.movies = moviesData;
     userState.movieCacheKey = cacheKey;
     saveUserState();
-    renderProvidersFilter();
+    renderFilterOptions();
     renderMovies();
+
     const statusParts = [];
     if (result.unresolved.length > 0) {
       statusParts.push(`${result.unresolved.length} películas no se pudieron vincular con TMDB`);
@@ -502,32 +649,30 @@ async function updateCombinedMovies() {
       statusParts.push(`${result.detailFailures.length} películas no devolvieron detalles de TMDB`);
     }
     if (statusParts.length > 0) {
-      updateStatus(statusParts.join('; ') + '.');
+      setStatus(statusParts.join('; ') + '.');
     } else {
-      updateStatus(`Se cargaron ${moviesData.length} películas.`);
+      setStatus(`Se cargaron ${moviesData.length} películas.`);
     }
   } catch (error) {
-    updateStatus(`Error: ${error.message}`);
+    setStatus(`Error: ${error.message}`);
   }
 }
 
 async function resolveMovies(slugs) {
   const unresolved = [];
   const mappings = {};
-  const batchSize = 5;
+  const mappingBatchSize = 5;
 
-  for (let start = 0; start < slugs.length; start += batchSize) {
-    const batch = slugs.slice(start, start + batchSize);
-    updateStatus(`Buscando IDs en Supabase y Letterboxd (${start + 1} de ${slugs.length})...`);
+  for (let start = 0; start < slugs.length; start += mappingBatchSize) {
+    const batch = slugs.slice(start, start + mappingBatchSize);
+    const progress = 30 + Math.round((start / slugs.length) * 25);
+    setProgress(progress, `Buscando IDs en Supabase y Letterboxd (${start + 1} de ${slugs.length})...`);
     const response = await fetch('/api/tmdb-id', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ slugs: batch })
     });
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || `Error al obtener los IDs de TMDB (${response.status})`);
-    }
+    if (!response.ok) throw await responseError(response, 'Error al obtener los IDs de TMDB');
 
     const data = await response.json();
     (data.mapping || []).forEach((item) => {
@@ -544,43 +689,21 @@ async function resolveMovies(slugs) {
     .map((slug) => ({ slug, tmdb_id: mappings[slug] }));
   const movieMap = new Map();
   const detailFailures = [];
-  const tmdbBatchSize = 5;
+  const detailBatchSize = 5;
 
-  for (let start = 0; start < mappedItems.length; start += tmdbBatchSize) {
-    const batch = mappedItems.slice(start, start + tmdbBatchSize);
-    updateStatus(`Cargando detalles de películas (${start + 1} de ${mappedItems.length})...`);
+  for (let start = 0; start < mappedItems.length; start += detailBatchSize) {
+    const batch = mappedItems.slice(start, start + detailBatchSize);
+    const progress = 60 + Math.round((start / Math.max(mappedItems.length, 1)) * 35);
+    setProgress(progress, `Cargando datos y fechas de estreno (${start + 1} de ${mappedItems.length})...`);
     const results = await Promise.all(batch.map(async (item) => {
       try {
-        const [detailsResponse, providersResponse] = await Promise.all([
-          fetch(`/api/tmdb?endpoint=details&tmdb_id=${item.tmdb_id}`),
-          fetch(`/api/tmdb?endpoint=providers&tmdb_id=${item.tmdb_id}`)
-        ]);
-        if (!detailsResponse.ok || !providersResponse.ok) {
-          return { slug: item.slug, error: `TMDB respondió ${detailsResponse.status}/${providersResponse.status}` };
-        }
-
-        const details = await detailsResponse.json();
-        const providersData = await providersResponse.json();
-        if (!details.title) {
+        const response = await fetch(`/api/tmdb?endpoint=movie&tmdb_id=${item.tmdb_id}`);
+        if (!response.ok) throw await responseError(response, 'Error en TMDB');
+        const data = await response.json();
+        if (!data.title) {
           return { slug: item.slug, error: 'TMDB no devolvió detalles para esta película' };
         }
-
-        const providers = providersData.results && providersData.results.AR
-          ? providersData.results.AR.flatrate || []
-          : [];
-        providers.sort((a, b) => a.display_priority - b.display_priority);
-
-        return {
-          movie: {
-            slug: item.slug,
-            tmdb_id: item.tmdb_id,
-            title: details.title,
-            poster_path: details.poster_path,
-            runtime: typeof details.runtime === 'number' ? details.runtime : 0,
-            genres: details.genres || [],
-            providers
-          }
-        };
+        return { movie: window.MovieData.normalizeMovie(data, item.slug) };
       } catch (error) {
         return { slug: item.slug, error: error.message };
       }
@@ -598,122 +721,445 @@ async function resolveMovies(slugs) {
   return { movies: Array.from(movieMap.values()), unresolved, detailFailures };
 }
 
+async function responseError(response, fallback) {
+  const data = await response.json().catch(() => ({}));
+  return new Error(data.error || `${fallback} (${response.status})`);
+}
+
 function showCachedSelection() {
   const selectedSlugs = new Set(
     getSelectedSources().flatMap((source) => source.films)
   );
   moviesData = userState.movies.filter((movie) => selectedSlugs.has(movie.slug));
-  renderProvidersFilter();
+  renderFilterOptions();
   renderMovies();
 }
 
-function handleRuntimeChange() {
-  const minSlider = document.getElementById('minRuntime');
-  const maxSlider = document.getElementById('maxRuntime');
-  let minValue = parseInt(minSlider.value, 10);
-  let maxValue = parseInt(maxSlider.value, 10);
-
-  if (minValue > maxValue) {
-    minValue = maxValue;
-    minSlider.value = minValue;
-  }
-
-  const maxLabel = maxValue === 240 ? '240+ min' : `${maxValue} min`;
-  document.getElementById('runtimeDisplay').textContent = `${minValue} min — ${maxLabel}`;
-  renderMovies();
-}
-
-function updateStatus(message) {
-  document.getElementById('statusMessage').textContent = message;
-}
-
-function renderProvidersFilter() {
-  const container = document.getElementById('streamingFilters');
-  container.innerHTML = '';
-  const providersMap = new Map();
+function renderFilterOptions() {
+  const genres = new Map();
+  const origins = new Set();
+  const languages = new Set();
+  const providers = new Map();
+  const country = document.getElementById('releaseCountry').value || 'AR';
 
   moviesData.forEach((movie) => {
-    (movie.providers || []).forEach((provider) => {
-      if (!providersMap.has(provider.provider_id)) {
-        providersMap.set(provider.provider_id, provider);
-      }
+    movie.genres.forEach((genre) => genres.set(genre.id, genre.name));
+    movie.origin_country.forEach((code) => origins.add(code));
+    if (movie.original_language) languages.add(movie.original_language);
+    (movie.providersByCountry[country] || []).forEach((provider) => {
+      providers.set(provider.provider_id, provider);
     });
   });
 
-  const availableProviderIds = new Set(providersMap.keys());
-  selectedProviders = selectedProviders.filter((id) => availableProviderIds.has(id));
+  pruneMap(genreStates, new Set(Array.from(genres.keys(), String)));
+  pruneMap(originStates, origins);
+  selectedLanguages = new Set(Array.from(selectedLanguages).filter((code) => languages.has(code)));
+  selectedProviders = new Set(
+    Array.from(selectedProviders).filter((id) => providers.has(Number(id)))
+  );
 
-  providersMap.forEach((provider) => {
+  renderTriStateFilters(
+    document.getElementById('genreFilters'),
+    Array.from(genres, ([id, name]) => ({ id: String(id), name })),
+    genreStates
+  );
+  renderTriStateFilters(
+    document.getElementById('originFilters'),
+    Array.from(origins, (code) => ({ id: code, name: countryName(code) })),
+    originStates
+  );
+  renderMultiFilters(
+    document.getElementById('languageFilters'),
+    Array.from(languages, (code) => ({ id: code, name: window.MovieData.languageName(code) })),
+    selectedLanguages
+  );
+  renderProviderFilters(Array.from(providers.values()));
+}
+
+function pruneMap(map, validIds) {
+  Array.from(map.keys()).forEach((id) => {
+    if (!validIds.has(String(id))) map.delete(id);
+  });
+}
+
+function renderTriStateFilters(container, options, stateMap) {
+  container.replaceChildren();
+  if (options.length === 0) {
+    container.appendChild(emptyFacet());
+    return;
+  }
+
+  options.sort((left, right) => left.name.localeCompare(right.name));
+  options.forEach((option) => {
     const button = document.createElement('button');
-    button.className = 'provider-btn';
+    const state = stateMap.get(option.id) || 'neutral';
     button.type = 'button';
-    button.classList.toggle('active', selectedProviders.includes(provider.provider_id));
-    button.title = provider.provider_name;
-    button.setAttribute('aria-label', provider.provider_name);
-    button.innerHTML = `<img src="${TMDB_IMAGE_BASE}${provider.logo_path}" alt="${provider.provider_name}">`;
+    button.className = `facet-chip state-${state}`;
+    button.setAttribute('aria-pressed', String(state !== 'neutral'));
+    button.textContent = option.name;
+    if (state !== 'neutral') {
+      const stateLabel = document.createElement('small');
+      stateLabel.textContent = state === 'include' ? 'Incluir' : 'Excluir';
+      button.appendChild(stateLabel);
+    }
     button.addEventListener('click', () => {
-      selectedProviders = selectedProviders.includes(provider.provider_id)
-        ? selectedProviders.filter((id) => id !== provider.provider_id)
-        : [...selectedProviders, provider.provider_id];
-      button.classList.toggle('active', selectedProviders.includes(provider.provider_id));
+      const current = stateMap.get(option.id);
+      if (!current) stateMap.set(option.id, 'include');
+      else if (current === 'include') stateMap.set(option.id, 'exclude');
+      else stateMap.delete(option.id);
+      renderFilterOptions();
       renderMovies();
     });
     container.appendChild(button);
   });
 }
 
-function renderMovies() {
-  const grid = document.getElementById('movieGrid');
-  grid.innerHTML = '';
-  let visibleCount = 0;
-  const minRuntime = parseInt(document.getElementById('minRuntime').value, 10);
-  const maxRuntime = parseInt(document.getElementById('maxRuntime').value, 10);
+function renderMultiFilters(container, options, selections) {
+  container.replaceChildren();
+  if (options.length === 0) {
+    container.appendChild(emptyFacet());
+    return;
+  }
 
-  moviesData.forEach((movie) => {
-    const providers = movie.providers || [];
-    const hasProvider = selectedProviders.length === 0 ||
-      providers.some((provider) => selectedProviders.includes(provider.provider_id));
-    const runtime = typeof movie.runtime === 'number' ? movie.runtime : 0;
-    const matchesRuntime = runtime >= minRuntime && (maxRuntime === 240 || runtime <= maxRuntime);
+  options.sort((left, right) => left.name.localeCompare(right.name));
+  options.forEach((option) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `facet-chip${selections.has(option.id) ? ' selected' : ''}`;
+    button.setAttribute('aria-pressed', String(selections.has(option.id)));
+    button.textContent = option.name;
+    button.addEventListener('click', () => {
+      if (selections.has(option.id)) selections.delete(option.id);
+      else selections.add(option.id);
+      renderFilterOptions();
+      renderMovies();
+    });
+    container.appendChild(button);
+  });
+}
 
-    if (!hasProvider || !matchesRuntime) return;
+function renderProviderFilters(providers) {
+  const container = document.getElementById('providerFilters');
+  container.replaceChildren();
+  if (providers.length === 0) {
+    container.appendChild(emptyFacet());
+    return;
+  }
 
-    const card = document.createElement('article');
-    card.className = 'movie-card';
-    const poster = document.createElement('img');
-    poster.className = 'poster';
-    poster.src = movie.poster_path ? `${TMDB_IMAGE_BASE}${movie.poster_path}` : '';
-    poster.alt = movie.title || 'Póster de película';
+  providers.sort((left, right) => left.display_priority - right.display_priority);
+  providers.forEach((provider) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `facet-chip provider-chip${selectedProviders.has(Number(provider.provider_id)) ? ' selected' : ''}`;
+    button.setAttribute('aria-pressed', String(selectedProviders.has(Number(provider.provider_id))));
 
-    const info = document.createElement('div');
-    info.className = 'movie-info';
-    const title = document.createElement('h4');
-    title.textContent = movie.title || 'Sin título';
-    const runtimeText = document.createElement('p');
-    runtimeText.textContent = runtime ? `${runtime} min` : 'Duración no disponible';
-    const providerList = document.createElement('div');
-    providerList.className = 'providers-list';
-
-    providers.forEach((provider) => {
+    if (provider.logo_path) {
       const logo = document.createElement('img');
       logo.src = `${TMDB_IMAGE_BASE}${provider.logo_path}`;
-      logo.title = provider.provider_name;
-      logo.alt = provider.provider_name;
-      providerList.appendChild(logo);
+      logo.alt = '';
+      logo.loading = 'lazy';
+      button.appendChild(logo);
+    }
+    const name = document.createElement('span');
+    name.textContent = provider.provider_name;
+    button.appendChild(name);
+    button.addEventListener('click', () => {
+      const id = Number(provider.provider_id);
+      if (selectedProviders.has(id)) selectedProviders.delete(id);
+      else selectedProviders.add(id);
+      renderFilterOptions();
+      renderMovies();
     });
+    container.appendChild(button);
+  });
+}
 
-    info.append(title, runtimeText, providerList);
-    card.append(poster, info);
-    grid.appendChild(card);
-    visibleCount++;
+function emptyFacet() {
+  const empty = document.createElement('span');
+  empty.className = 'facet-empty';
+  empty.textContent = moviesData.length > 0 ? 'Sin opciones disponibles' : 'Carga películas para ver opciones';
+  return empty;
+}
+
+function countryName(code) {
+  return countryNames.get(code) || code;
+}
+
+function renderRuntimeLabel() {
+  const value = Number(document.getElementById('maxRuntime').value);
+  document.getElementById('runtimeDisplay').textContent =
+    value === 240 ? '240+ min' : `${value} min`;
+}
+
+function renderMovies() {
+  const container = document.getElementById('movieGrid');
+  container.replaceChildren();
+
+  const currentCountry = document.getElementById('releaseCountry').value || 'AR';
+  const filtered = window.MovieData.filterAndSort(moviesData, {
+    country: currentCountry,
+    genreStates,
+    originStates,
+    languages: selectedLanguages,
+    providers: selectedProviders,
+    maxRuntime: Number(document.getElementById('maxRuntime').value),
+    releasedDigital: document.getElementById('releasedDigital').checked,
+    releasedTheatrically: document.getElementById('releasedTheatrically').checked,
+    sortOrder: document.getElementById('sortOrder').value
   });
 
-  if (visibleCount === 0) {
+  const resultCount = document.getElementById('resultCount');
+  resultCount.textContent = moviesData.length === 0
+    ? 'Aún no hay películas cargadas'
+    : `${filtered.length} de ${moviesData.length} películas`;
+
+  if (filtered.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'empty-results';
     empty.textContent = moviesData.length > 0
       ? 'Ninguna película coincide con los filtros actuales.'
       : 'Carga la Watchlist o añade una lista para ver películas.';
-    grid.appendChild(empty);
+    container.appendChild(empty);
+    return;
   }
+
+  filtered.forEach((movie) => {
+    const theatricalDate = movie.theatricalDates[currentCountry] || '';
+    const year = (movie.release_date || theatricalDate || '').slice(0, 4);
+    const providers = movie.providersByCountry[currentCountry] || [];
+    const row = document.createElement('article');
+    row.className = 'movie-row';
+
+    const poster = document.createElement(movie.poster_path ? 'img' : 'div');
+    poster.className = 'movie-poster';
+    if (movie.poster_path) {
+      poster.src = `${TMDB_IMAGE_BASE}${movie.poster_path}`;
+      poster.alt = movie.title ? `Póster de ${movie.title}` : 'Póster de película';
+      poster.loading = 'lazy';
+    } else {
+      poster.classList.add('movie-poster-placeholder');
+      poster.setAttribute('role', 'img');
+      poster.setAttribute('aria-label', 'Sin póster');
+      poster.textContent = 'Sin póster';
+    }
+
+    const main = document.createElement('div');
+    main.className = 'movie-main';
+    const heading = document.createElement('div');
+    heading.className = 'movie-heading';
+    const title = document.createElement('button');
+    title.type = 'button';
+    title.className = 'movie-title-button';
+    title.textContent = movie.title || 'Sin título';
+    title.addEventListener('click', () => openMovieDialog(movie));
+    heading.appendChild(title);
+
+    if (year) {
+      const yearLabel = document.createElement('span');
+      yearLabel.className = 'movie-year';
+      yearLabel.textContent = year;
+      heading.appendChild(yearLabel);
+    }
+
+    if (movie.original_title && movie.original_title !== movie.title) {
+      const originalTitle = document.createElement('p');
+      originalTitle.className = 'original-title';
+      originalTitle.textContent = movie.original_title;
+      main.appendChild(heading);
+      main.appendChild(originalTitle);
+    } else {
+      main.appendChild(heading);
+    }
+
+    const metadata = document.createElement('div');
+    metadata.className = 'movie-metadata';
+    appendMetadata(metadata, 'Estreno', window.MovieData.formatDate(movie.release_date));
+    appendMetadata(metadata, 'Duración', movie.runtime ? `${movie.runtime} min` : 'Sin dato');
+    appendMetadata(metadata, 'Digital', window.MovieData.formatDate(movie.digitalDate));
+    appendMetadata(metadata, 'Cines', window.MovieData.formatDate(theatricalDate));
+    main.appendChild(metadata);
+
+    if (providers.length > 0) {
+      const available = document.createElement('div');
+      available.className = 'movie-providers';
+      providers.forEach((provider) => {
+        if (!provider.logo_path) return;
+        const logo = document.createElement('img');
+        logo.src = `${TMDB_IMAGE_BASE}${provider.logo_path}`;
+        logo.alt = provider.provider_name;
+        logo.title = provider.provider_name;
+        logo.loading = 'lazy';
+        available.appendChild(logo);
+      });
+      main.appendChild(available);
+    }
+
+    const link = document.createElement('a');
+    link.className = 'letterboxd-link';
+    link.href = `https://letterboxd.com/film/${encodeURIComponent(movie.slug)}/`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', `Abrir ${movie.title} en Letterboxd`);
+    const logo = document.createElement('img');
+    logo.src = '/images/lboxd-logo.jpeg';
+    logo.alt = '';
+    logo.addEventListener('error', () => logo.remove(), { once: true });
+    const linkText = document.createElement('span');
+    linkText.textContent = 'Letterboxd';
+    link.append(logo, linkText);
+
+    row.append(poster, main, link);
+    container.appendChild(row);
+  });
+}
+
+function appendMetadata(container, label, value) {
+  const item = document.createElement('span');
+  item.className = 'metadata-item';
+  const name = document.createElement('strong');
+  name.textContent = `${label}: `;
+  const content = document.createElement('span');
+  content.textContent = value;
+  item.append(name, content);
+  container.appendChild(item);
+}
+
+function openMovieDialog(movie) {
+  const dialog = document.getElementById('movieDialog');
+  const content = document.getElementById('movieDialogContent');
+  const currentCountry = document.getElementById('releaseCountry').value || 'AR';
+  const theatricalDate = movie.theatricalDates[currentCountry] || '';
+  const providers = movie.providersByCountry[currentCountry] || [];
+  content.replaceChildren();
+
+  const header = document.createElement('header');
+  header.className = 'dialog-header';
+  if (movie.poster_path) {
+    const poster = document.createElement('img');
+    poster.src = `https://image.tmdb.org/t/p/w500${movie.poster_path}`;
+    poster.alt = '';
+    header.appendChild(poster);
+  }
+
+  const heading = document.createElement('div');
+  const title = document.createElement('h2');
+  title.id = 'dialogTitle';
+  title.textContent = movie.title || 'Sin título';
+  heading.appendChild(title);
+  if (movie.original_title) {
+    const original = document.createElement('p');
+    original.className = 'original-title';
+    original.textContent = movie.original_title;
+    heading.appendChild(original);
+  }
+  if (movie.tagline) {
+    const tagline = document.createElement('p');
+    tagline.className = 'dialog-tagline';
+    tagline.textContent = movie.tagline;
+    heading.appendChild(tagline);
+  }
+  header.appendChild(heading);
+  content.appendChild(header);
+
+  const dates = document.createElement('div');
+  dates.className = 'dialog-facts';
+  appendMetadata(dates, 'Estreno', window.MovieData.formatDate(movie.release_date));
+  appendMetadata(dates, 'Estreno digital', window.MovieData.formatDate(movie.digitalDate));
+  appendMetadata(dates, `Estreno en ${countryName(currentCountry)}`, window.MovieData.formatDate(theatricalDate));
+  appendMetadata(dates, 'Duración', movie.runtime ? `${movie.runtime} min` : 'Sin dato');
+  appendMetadata(dates, 'Idioma original', window.MovieData.languageName(movie.original_language));
+  appendMetadata(
+    dates,
+    'Países de origen',
+    movie.origin_country.map(countryName).join(', ') || 'Sin dato'
+  );
+  if (movie.status) appendMetadata(dates, 'Estado', movie.status);
+  if (movie.vote_average) appendMetadata(dates, 'Puntuación TMDB', movie.vote_average.toFixed(1));
+  content.appendChild(dates);
+
+  appendDialogTags(content, 'Géneros', movie.genres.map((genre) => genre.name));
+  appendProviderDetails(content, providers);
+  if (movie.overview) {
+    const overviewHeading = document.createElement('h3');
+    overviewHeading.textContent = 'Sinopsis';
+    const overview = document.createElement('p');
+    overview.className = 'dialog-overview';
+    overview.textContent = movie.overview;
+    content.append(overviewHeading, overview);
+  }
+
+  dialog.showModal();
+}
+
+function appendDialogTags(container, headingText, values) {
+  const section = document.createElement('section');
+  section.className = 'dialog-section';
+  const heading = document.createElement('h3');
+  heading.textContent = headingText;
+  section.appendChild(heading);
+  const list = document.createElement('div');
+  list.className = 'dialog-tags';
+  if (values.length === 0) {
+    const empty = document.createElement('span');
+    empty.textContent = 'Sin datos';
+    list.appendChild(empty);
+  } else {
+    values.forEach((value) => {
+      const tag = document.createElement('span');
+      tag.className = 'dialog-tag';
+      tag.textContent = value;
+      list.appendChild(tag);
+    });
+  }
+  section.appendChild(list);
+  container.appendChild(section);
+}
+
+function appendProviderDetails(container, providers) {
+  const section = document.createElement('section');
+  section.className = 'dialog-section';
+  const heading = document.createElement('h3');
+  heading.textContent = `Streaming en ${countryName(document.getElementById('releaseCountry').value || 'AR')}`;
+  section.appendChild(heading);
+
+  if (providers.length === 0) {
+    const empty = document.createElement('p');
+    empty.textContent = 'Sin servicios de suscripción informados.';
+    section.appendChild(empty);
+  } else {
+    const list = document.createElement('div');
+    list.className = 'dialog-provider-list';
+    providers.forEach((provider) => {
+      const item = document.createElement('div');
+      item.className = 'dialog-provider';
+      if (provider.logo_path) {
+        const logo = document.createElement('img');
+        logo.src = `${TMDB_IMAGE_BASE}${provider.logo_path}`;
+        logo.alt = '';
+        list.appendChild(item);
+        item.appendChild(logo);
+      } else {
+        list.appendChild(item);
+      }
+      const name = document.createElement('span');
+      name.textContent = provider.provider_name;
+      item.appendChild(name);
+    });
+    section.appendChild(list);
+  }
+  container.appendChild(section);
+}
+
+function setStatus(message) {
+  document.getElementById('statusMessage').textContent = message;
+  const progress = document.getElementById('loadProgress');
+  progress.hidden = true;
+  progress.value = 0;
+}
+
+function setProgress(value, message) {
+  document.getElementById('statusMessage').textContent = message;
+  const progress = document.getElementById('loadProgress');
+  progress.hidden = false;
+  progress.value = Math.max(0, Math.min(100, value));
 }

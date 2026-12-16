@@ -3,78 +3,125 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Watchlist y listas — Letterboxd</title>
+  <title>Watchlist · Letterboxd</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="watchlist-page">
   <div class="page-shell">
     <header class="site-header">
-      <nav class="site-nav" aria-label="Navegación principal">
-        <a href="index.html" class="active">Watchlist</a>
-        <a href="lucas.html">Diario de Lucas</a>
-        <a href="releases.html">Próximos Estrenos</a>
-      </nav>
-      <p class="eyebrow">LETTERBOXD · TU COLECCIÓN</p>
-      <h1>Una película para después.</h1>
-      <p class="intro">Carga tu Watchlist y añade las listas que quieras consultar.</p>
+      <p class="eyebrow">LETTERBOXD · TMDB</p>
+      <h1>Tu próxima película.</h1>
+      <p class="intro">Estrenos y servicios disponibles en tu Watchlist y tus listas.</p>
     </header>
 
     <main class="page-main">
-      <section class="controls" aria-label="Carga y filtros">
+      <section class="controls" aria-label="Cargar películas">
         <div class="panel watchlist-panel">
           <label for="usernameInput">Usuario de Letterboxd</label>
           <div class="username-controls">
             <input type="text" id="usernameInput" placeholder="tu_usuario" autocomplete="username">
-            <button id="loadBtn" type="button">Cargar Watchlist</button>
-            <button id="refreshBtn" class="button-secondary" type="button">Actualizar Watchlist</button>
+            <button id="loadBtn" type="button">Cargar películas</button>
+            <button id="refreshBtn" class="button-secondary" type="button">Actualizar todo</button>
           </div>
-        </div>
-
-        <section class="panel list-panel" aria-labelledby="listsHeading">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">OPCIONAL</p>
-              <h2 id="listsHeading">Añadir listas</h2>
+          <div class="manual-list-input">
+            <label for="manualListUrl">Añadir una lista pública (opcional)</label>
+            <div class="manual-list-controls">
+              <input type="url" id="manualListUrl" placeholder="letterboxd.com/usuario/list/nombre/" autocomplete="url">
+              <button type="button" id="addListBtn" class="button-secondary">Añadir y cargar</button>
             </div>
-            <span class="section-note">Hasta 20 listas guardadas</span>
-          </div>
-          <label for="manualListUrl">URL pública de una lista</label>
-          <div class="manual-list-controls">
-            <input type="url" id="manualListUrl" placeholder="letterboxd.com/usuario/list/nombre/" autocomplete="url">
-            <button type="button" id="addListBtn" class="button-secondary">Añadir URL</button>
           </div>
           <div id="listChoices" class="list-choices" aria-live="polite"></div>
           <div class="list-actions">
             <button id="scrapeBtn" type="button" disabled>Cargar listas seleccionadas</button>
-            <button id="refreshListsBtn" type="button" class="button-secondary" disabled>Forzar actualización</button>
+            <button id="refreshListsBtn" type="button" class="button-secondary" disabled>Actualizar listas seleccionadas</button>
           </div>
-        </section>
+        </div>
 
-        <section class="filters-panel" aria-label="Filtros de películas">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">EXPLORAR</p>
-              <h2>Filtros</h2>
-            </div>
-            <h3>Servicios de streaming</h3>
-          </div>
-          <div class="runtime-filter-group">
-            <label for="minRuntime">Duración</label>
-            <div class="runtime-inputs">
-              <input type="range" id="minRuntime" min="0" max="240" value="0" step="5" aria-label="Duración mínima">
-              <input type="range" id="maxRuntime" min="0" max="240" value="240" step="5" aria-label="Duración máxima">
-            </div>
-            <span id="runtimeDisplay" class="runtime-value">0 min — 240+ min</span>
-          </div>
-          <div id="streamingFilters" class="streaming-filters"></div>
-        </section>
+        <div class="progress-area">
+          <progress id="loadProgress" max="100" value="0" hidden></progress>
+          <p id="statusMessage" role="status" aria-live="polite"></p>
+        </div>
       </section>
 
-      <p id="statusMessage" role="status" aria-live="polite"></p>
-      <div id="movieGrid" class="movie-grid"></div>
+      <details id="filtersPanel" class="filters-panel">
+        <summary>Filtros</summary>
+        <div class="filter-grid">
+          <div class="filter-group">
+            <label for="releaseCountry">País de estreno y streaming</label>
+            <select id="releaseCountry">
+              <option value="AR">Argentina</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="maxRuntime">Duración máxima <span id="runtimeDisplay">240+ min</span></label>
+            <input type="range" id="maxRuntime" min="30" max="240" value="240" step="5">
+          </div>
+
+          <div class="filter-group filter-group-wide">
+            <span class="filter-label">Estrenada (hoy o antes)</span>
+            <div class="checkbox-filters">
+              <label class="checkbox-label">
+                <input type="checkbox" id="releasedDigital">
+                <span>Digitalmente</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="releasedTheatrically">
+                <span>En cines</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="filter-group filter-group-wide">
+            <span class="filter-label">Servicios de streaming</span>
+            <div id="providerFilters" class="facet-list"></div>
+          </div>
+
+          <div class="filter-group filter-group-wide">
+            <span class="filter-label">Géneros <span class="tri-state-hint">Incluir · excluir · neutral</span></span>
+            <div id="genreFilters" class="facet-list"></div>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">Idioma original</span>
+            <div id="languageFilters" class="facet-list"></div>
+          </div>
+
+          <div class="filter-group">
+            <span class="filter-label">País de origen <span class="tri-state-hint">Incluir · excluir · neutral</span></span>
+            <div id="originFilters" class="facet-list"></div>
+          </div>
+        </div>
+      </details>
+
+      <div class="results-toolbar">
+        <p id="resultCount" aria-live="polite">Aún no hay películas cargadas</p>
+        <label for="sortOrder">Ordenar por
+          <select id="sortOrder">
+            <option value="release_desc">Estreno más reciente</option>
+            <option value="release_asc">Estreno más antiguo</option>
+            <option value="digital_asc">Estreno digital más antiguo</option>
+            <option value="digital_desc">Estreno digital más reciente</option>
+            <option value="theater_asc">Estreno en cines más antiguo</option>
+            <option value="theater_desc">Estreno en cines más reciente</option>
+            <option value="runtime_asc">Menor duración</option>
+            <option value="runtime_desc">Mayor duración</option>
+            <option value="title_asc">Título (A–Z)</option>
+            <option value="title_desc">Título (Z–A)</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="movieGrid" class="movie-list" aria-live="polite"></div>
     </main>
   </div>
 
-  <script src="js/main.js"></script>
+  <dialog id="movieDialog" class="movie-dialog" aria-labelledby="dialogTitle">
+    <button id="closeDialog" class="dialog-close" type="button" aria-label="Cerrar">×</button>
+    <div id="movieDialogContent"></div>
+  </dialog>
+
+  <script defer src="js/movie-data.js"></script>
+  <script defer src="js/main.js"></script>
 </body>
 </html>
