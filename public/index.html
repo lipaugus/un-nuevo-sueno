@@ -20,8 +20,8 @@
           <label for="usernameInput">Usuario de Letterboxd</label>
           <div class="username-controls">
             <input type="text" id="usernameInput" placeholder="tu_usuario" autocomplete="username">
-            <button id="loadBtn" type="button">Cargar películas</button>
-            <button id="refreshBtn" class="button-secondary" type="button">Actualizar todo</button>
+            <button id="loadBtn" type="button">Cargar Watchlist</button>
+            <button id="refreshBtn" class="button-secondary" type="button">Actualizar fuentes</button>
           </div>
           <div class="manual-list-input">
             <label for="manualListUrl">Añadir una lista pública (opcional)</label>
@@ -31,6 +31,13 @@
             </div>
           </div>
           <div id="listChoices" class="list-choices" aria-live="polite"></div>
+          <label class="source-option" for="includeWatchlist">
+            <input id="includeWatchlist" type="checkbox">
+            <span>
+              <strong>Incluir Watchlist</strong>
+              <small>Desactivado: se cargarán solo las listas seleccionadas.</small>
+            </span>
+          </label>
           <div class="list-actions">
             <button id="scrapeBtn" type="button" disabled>Cargar listas seleccionadas</button>
             <button id="refreshListsBtn" type="button" class="button-secondary" disabled>Actualizar listas seleccionadas</button>
@@ -100,9 +107,7 @@
           <select id="sortOrder">
             <option value="release_desc">Estreno más reciente</option>
             <option value="release_asc">Estreno más antiguo</option>
-            <option value="digital_asc">Estreno digital más antiguo</option>
             <option value="digital_desc">Estreno digital más reciente</option>
-            <option value="theater_asc">Estreno en cines más antiguo</option>
             <option value="theater_desc">Estreno en cines más reciente</option>
             <option value="runtime_asc">Menor duración</option>
             <option value="runtime_desc">Mayor duración</option>

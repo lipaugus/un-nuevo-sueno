@@ -174,12 +174,8 @@
       switch (options.sortOrder) {
         case 'release_asc':
           return compareDate(left, right, 1, getReleaseDate);
-        case 'digital_asc':
-          return compareDate(left, right, 1, (movie) => movie.digitalDate);
         case 'digital_desc':
           return compareDate(left, right, -1, (movie) => movie.digitalDate);
-        case 'theater_asc':
-          return compareDate(left, right, 1, (movie) => movie.theatricalDates[options.country] || '');
         case 'theater_desc':
           return compareDate(left, right, -1, (movie) => movie.theatricalDates[options.country] || '');
         case 'runtime_asc':

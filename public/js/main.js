@@ -26,6 +26,25 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('loadBtn').addEventListener('click', () => loadWatchlist(false));
   document.getElementById('refreshBtn').addEventListener('click', refreshEverything);
   document.getElementById('addListBtn').addEventListener('click', addListUrl);
+  document.getElementById('includeWatchlist').addEventListener('change', async (event) => {
+    const shouldIncludeWatchlist = event.target.checked;
+    const username = ensureActiveUser();
+    if (!username) {
+      event.target.checked = false;
+      return;
+    }
+
+    event.target.checked = shouldIncludeWatchlist;
+    userState.includeWatchlist = shouldIncludeWatchlist;
+    saveUserState();
+    if (!shouldIncludeWatchlist) {
+      showCachedSelection();
+    } else if (userState.watchlist && Array.isArray(userState.watchlist.films)) {
+      await updateCombinedMovies();
+    } else {
+      await loadWatchlist(false);
+    }
+  });
   document.getElementById('scrapeBtn').addEventListener('click', () => loadSelectedLists(false));
   document.getElementById('refreshListsBtn').addEventListener('click', () => loadSelectedLists(true));
   document.getElementById('usernameInput').addEventListener('keydown', (event) => {
@@ -71,6 +90,7 @@ function createEmptyState() {
   return {
     version: 3,
     watchlist: null,
+    includeWatchlist: false,
     lists: [],
     selectedListSlugs: [],
     movies: [],
@@ -139,6 +159,7 @@ function sanitizeSavedState(parsed, username, allowMovieCache) {
         updatedAt: Number(parsed.watchlist.updatedAt) || 0
       }
       : null,
+    includeWatchlist: parsed.includeWatchlist === true,
     lists,
     selectedListSlugs: Array.isArray(parsed.selectedListSlugs)
       ? parsed.selectedListSlugs.filter((slug) => lists.some((list) => list.slug === slug))
@@ -199,14 +220,13 @@ function activateUser(username) {
   cleanLegacyCaches(username);
   if (!hasSavedState) saveUserState();
 
-  moviesData = userState.movies;
+  document.getElementById('includeWatchlist').checked = userState.includeWatchlist;
   genreStates = new Map();
   originStates = new Map();
   selectedLanguages = new Set();
   selectedProviders = new Set();
   renderListSources();
-  renderFilterOptions();
-  renderMovies();
+  showCachedSelection();
 }
 
 function ensureActiveUser() {
@@ -408,6 +428,7 @@ function saveUserState() {
   const snapshot = {
     version: 3,
     watchlist: copySource(userState.watchlist),
+    includeWatchlist: userState.includeWatchlist,
     lists: userState.lists.slice(0, MAX_SAVED_LISTS).map(copySource),
     selectedListSlugs: userState.selectedListSlugs,
     movies: userState.movies.length <= MAX_SAVED_MOVIES ? userState.movies : [],
@@ -424,6 +445,7 @@ function saveUserState() {
     const lightSnapshot = {
       version: 3,
       watchlist: userState.watchlist ? { ...userState.watchlist, films: null } : null,
+      includeWatchlist: userState.includeWatchlist,
       lists: userState.lists.map((list) => ({ ...list, films: null })),
       selectedListSlugs: userState.selectedListSlugs,
       movies: [],
@@ -475,46 +497,53 @@ async function loadWatchlist(forceRefresh) {
   const username = ensureActiveUser();
   if (!username) return;
 
-  try {
-    if (!forceRefresh && userState.watchlist && Array.isArray(userState.watchlist.films)) {
-      setStatus('Usando la Watchlist guardada en este dispositivo.');
-    } else {
-      setProgress(5, 'Obteniendo Watchlist de Letterboxd...');
-      const response = await fetch(`/api/watchlist?username=${encodeURIComponent(username)}`);
-      if (!response.ok) throw await responseError(response, 'Error al obtener la Watchlist');
-      const data = await response.json();
-      userState.watchlist = {
-        films: Array.from(new Set(data.watchlist || [])),
-        updatedAt: Date.now()
-      };
-      saveUserState();
-    }
+  userState.includeWatchlist = true;
+  document.getElementById('includeWatchlist').checked = true;
+  saveUserState();
 
+  try {
+    await fetchWatchlist(username, forceRefresh);
     await updateCombinedMovies();
   } catch (error) {
     setStatus(`Error: ${error.message}`);
   }
 }
 
+async function fetchWatchlist(username, forceRefresh) {
+  if (!forceRefresh && userState.watchlist && Array.isArray(userState.watchlist.films)) {
+    setStatus('Usando la Watchlist guardada en este dispositivo.');
+    return;
+  }
+
+  setProgress(5, 'Obteniendo Watchlist de Letterboxd...');
+  const response = await fetch(`/api/watchlist?username=${encodeURIComponent(username)}`);
+  if (!response.ok) throw await responseError(response, 'Error al obtener la Watchlist');
+  const data = await response.json();
+  userState.watchlist = {
+    films: Array.from(new Set(data.watchlist || [])),
+    updatedAt: Date.now()
+  };
+  saveUserState();
+}
+
 async function refreshEverything() {
   const username = ensureActiveUser();
   if (!username) return;
 
-  try {
-    setProgress(5, 'Actualizando Watchlist de Letterboxd...');
-    const watchlistResponse = await fetch(`/api/watchlist?username=${encodeURIComponent(username)}`);
-    if (!watchlistResponse.ok) {
-      throw await responseError(watchlistResponse, 'Error al actualizar la Watchlist');
-    }
-    const watchlistData = await watchlistResponse.json();
-    userState.watchlist = {
-      films: Array.from(new Set(watchlistData.watchlist || [])),
-      updatedAt: Date.now()
-    };
+  const selectedLists = userState.lists.filter(
+    (list) => userState.selectedListSlugs.includes(list.slug)
+  );
+  if (!userState.includeWatchlist && selectedLists.length === 0) {
+    setStatus('Activa la Watchlist o selecciona al menos una lista para actualizar.');
+    return;
+  }
 
-    const selectedLists = userState.lists.filter(
-      (list) => userState.selectedListSlugs.includes(list.slug)
-    );
+  try {
+    if (userState.includeWatchlist) {
+      setProgress(5, 'Actualizando Watchlist de Letterboxd...');
+      await fetchWatchlist(username, true);
+    }
+
     for (let index = 0; index < selectedLists.length; index++) {
       setProgress(
         10 + Math.round((index / Math.max(selectedLists.length, 1)) * 20),
@@ -544,6 +573,13 @@ async function loadSelectedLists(forceRefresh) {
   }
 
   try {
+    if (
+      userState.includeWatchlist &&
+      (!userState.watchlist || !Array.isArray(userState.watchlist.films))
+    ) {
+      await fetchWatchlist(username, false);
+    }
+
     for (let index = 0; index < selectedLists.length; index++) {
       const list = selectedLists[index];
       if (!forceRefresh && Array.isArray(list.films)) continue;
@@ -578,7 +614,11 @@ async function scrapeList(list) {
 
 function getSelectedSources() {
   const sources = [];
-  if (userState.watchlist && Array.isArray(userState.watchlist.films)) {
+  if (
+    userState.includeWatchlist &&
+    userState.watchlist &&
+    Array.isArray(userState.watchlist.films)
+  ) {
     sources.push({ id: 'watchlist', films: userState.watchlist.films });
   }
 
@@ -841,28 +881,25 @@ function renderMultiFilters(container, options, selections) {
 function renderProviderFilters(providers) {
   const container = document.getElementById('providerFilters');
   container.replaceChildren();
-  if (providers.length === 0) {
+  const logoProviders = providers.filter((provider) => provider.logo_path);
+  if (logoProviders.length === 0) {
     container.appendChild(emptyFacet());
     return;
   }
 
-  providers.sort((left, right) => left.display_priority - right.display_priority);
-  providers.forEach((provider) => {
+  logoProviders.sort((left, right) => left.display_priority - right.display_priority);
+  logoProviders.forEach((provider) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `facet-chip provider-chip${selectedProviders.has(Number(provider.provider_id)) ? ' selected' : ''}`;
     button.setAttribute('aria-pressed', String(selectedProviders.has(Number(provider.provider_id))));
-
-    if (provider.logo_path) {
-      const logo = document.createElement('img');
-      logo.src = `${TMDB_IMAGE_BASE}${provider.logo_path}`;
-      logo.alt = '';
-      logo.loading = 'lazy';
-      button.appendChild(logo);
-    }
-    const name = document.createElement('span');
-    name.textContent = provider.provider_name;
-    button.appendChild(name);
+    button.setAttribute('aria-label', provider.provider_name);
+    const logo = document.createElement('img');
+    logo.src = `${TMDB_IMAGE_BASE}${provider.logo_path}`;
+    logo.alt = '';
+    logo.loading = 'lazy';
+    logo.addEventListener('error', () => button.remove(), { once: true });
+    button.appendChild(logo);
     button.addEventListener('click', () => {
       const id = Number(provider.provider_id);
       if (selectedProviders.has(id)) selectedProviders.delete(id);
@@ -986,9 +1023,10 @@ function renderMovies() {
         if (!provider.logo_path) return;
         const logo = document.createElement('img');
         logo.src = `${TMDB_IMAGE_BASE}${provider.logo_path}`;
-        logo.alt = provider.provider_name;
-        logo.title = provider.provider_name;
+        logo.alt = '';
+        logo.setAttribute('aria-label', provider.provider_name);
         logo.loading = 'lazy';
+        logo.addEventListener('error', () => logo.remove(), { once: true });
         available.appendChild(logo);
       });
       main.appendChild(available);
@@ -1122,28 +1160,25 @@ function appendProviderDetails(container, providers) {
   heading.textContent = `Streaming en ${countryName(document.getElementById('releaseCountry').value || 'AR')}`;
   section.appendChild(heading);
 
-  if (providers.length === 0) {
+  const logoProviders = providers.filter((provider) => provider.logo_path);
+  if (logoProviders.length === 0) {
     const empty = document.createElement('p');
-    empty.textContent = 'Sin servicios de suscripción informados.';
+    empty.textContent = 'Sin logos de servicios disponibles.';
     section.appendChild(empty);
   } else {
     const list = document.createElement('div');
     list.className = 'dialog-provider-list';
-    providers.forEach((provider) => {
+    logoProviders.forEach((provider) => {
       const item = document.createElement('div');
       item.className = 'dialog-provider';
-      if (provider.logo_path) {
-        const logo = document.createElement('img');
-        logo.src = `${TMDB_IMAGE_BASE}${provider.logo_path}`;
-        logo.alt = '';
-        list.appendChild(item);
-        item.appendChild(logo);
-      } else {
-        list.appendChild(item);
-      }
-      const name = document.createElement('span');
-      name.textContent = provider.provider_name;
-      item.appendChild(name);
+      item.setAttribute('role', 'img');
+      item.setAttribute('aria-label', provider.provider_name);
+      const logo = document.createElement('img');
+      logo.src = `${TMDB_IMAGE_BASE}${provider.logo_path}`;
+      logo.alt = '';
+      logo.addEventListener('error', () => item.remove(), { once: true });
+      item.appendChild(logo);
+      list.appendChild(item);
     });
     section.appendChild(list);
   }
