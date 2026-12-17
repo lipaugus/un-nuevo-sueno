@@ -1033,7 +1033,7 @@ function renderMovies() {
     if (year) {
       const yearLabel = document.createElement('span');
       yearLabel.className = 'movie-year';
-      yearLabel.textContent = year;
+      yearLabel.textContent = movie.runtime ? `${year} (${movie.runtime} min)` : year;
       heading.appendChild(yearLabel);
     }
 
@@ -1049,8 +1049,6 @@ function renderMovies() {
 
     const metadata = document.createElement('div');
     metadata.className = 'movie-metadata';
-    appendMetadata(metadata, 'Estreno', window.MovieData.formatDate(movie.release_date));
-    appendMetadata(metadata, 'Duración', movie.runtime ? `${movie.runtime} min` : 'Sin dato');
     appendMetadata(metadata, 'Digital', window.MovieData.formatDate(movie.digitalDate));
     appendMetadata(metadata, 'Cines', window.MovieData.formatDate(theatricalDate));
     main.appendChild(metadata);
@@ -1123,6 +1121,15 @@ function openMovieDialog(movie) {
   title.id = 'dialogTitle';
   title.textContent = movie.title || 'Sin título';
   heading.appendChild(title);
+  const year = (movie.release_date || theatricalDate || '').slice(0, 4);
+  if (year || movie.runtime) {
+    const yearRuntime = document.createElement('p');
+    yearRuntime.className = 'movie-year';
+    yearRuntime.textContent = year
+      ? (movie.runtime ? `${year} (${movie.runtime} min)` : year)
+      : `(${movie.runtime} min)`;
+    heading.appendChild(yearRuntime);
+  }
   if (movie.original_title) {
     const original = document.createElement('p');
     original.className = 'original-title';
@@ -1140,10 +1147,8 @@ function openMovieDialog(movie) {
 
   const dates = document.createElement('div');
   dates.className = 'dialog-facts';
-  appendMetadata(dates, 'Estreno', window.MovieData.formatDate(movie.release_date));
   appendMetadata(dates, 'Estreno digital', window.MovieData.formatDate(movie.digitalDate));
   appendMetadata(dates, `Estreno en ${countryName(currentCountry)}`, window.MovieData.formatDate(theatricalDate));
-  appendMetadata(dates, 'Duración', movie.runtime ? `${movie.runtime} min` : 'Sin dato');
   appendMetadata(dates, 'Idioma original', window.MovieData.languageName(movie.original_language));
   appendMetadata(
     dates,

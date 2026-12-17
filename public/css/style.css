@@ -679,11 +679,9 @@ input[type="range"] {
   border-radius: 0;
 }
 
-.movie-poster,
 .movie-providers img,
 .provider-chip img,
 .letterboxd-link img,
-.dialog-header > img,
 .dialog-provider img {
   filter: grayscale(1);
 }
