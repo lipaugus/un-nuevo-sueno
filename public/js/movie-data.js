@@ -35,7 +35,7 @@
       }
 
       releases.forEach((release) => {
-        if (Number(release.type) === 4) {
+        if (Number(release.type) === 4 || Number(release.type) === 5) {
           const digitalDate = dateOnly(release.release_date);
           if (digitalDate) digitalDates.push(digitalDate);
         }

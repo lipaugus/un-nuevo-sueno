@@ -644,7 +644,7 @@ function getMovieCacheKey(sources, slugs) {
     hash ^= 0;
     hash = Math.imul(hash, 16777619);
   });
-  return `${sourceKey}:${slugs.length}:${(hash >>> 0).toString(36)}`;
+  return `tmdb-v2:${sourceKey}:${slugs.length}:${(hash >>> 0).toString(36)}`;
 }
 
 async function updateCombinedMovies() {
