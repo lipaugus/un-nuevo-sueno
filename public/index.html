@@ -3,15 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Watchlist · Letterboxd</title>
+  <title>Fechas de estreno</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="watchlist-page">
   <div class="page-shell">
     <header class="site-header">
-      <p class="eyebrow">LETTERBOXD · TMDB</p>
-      <h1>Tu próxima película.</h1>
-      <p class="intro">Estrenos y servicios disponibles en tu Watchlist y tus listas.</p>
+      <h1>Fechas de estreno</h1>
     </header>
 
     <main class="page-main">
@@ -19,14 +17,14 @@
         <div class="panel watchlist-panel">
           <label for="usernameInput">Usuario de Letterboxd</label>
           <div class="username-controls">
-            <input type="text" id="usernameInput" placeholder="tu_usuario" autocomplete="username">
+            <input type="text" id="usernameInput" placeholder="usuario" autocomplete="username">
             <button id="loadBtn" type="button">Cargar Watchlist</button>
             <button id="refreshBtn" class="button-secondary" type="button">Actualizar fuentes</button>
           </div>
           <div class="manual-list-input">
             <label for="manualListUrl">Añadir una lista pública (opcional)</label>
             <div class="manual-list-controls">
-              <input type="url" id="manualListUrl" placeholder="letterboxd.com/usuario/list/nombre/" autocomplete="url">
+              <input type="url" id="manualListUrl" placeholder="URL de Letterboxd o boxd.it" autocomplete="url">
               <button type="button" id="addListBtn" class="button-secondary">Añadir y cargar</button>
             </div>
           </div>

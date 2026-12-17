@@ -272,6 +272,35 @@ function parseListUrl(value, username) {
   };
 }
 
+function isBoxdShortUrl(value) {
+  try {
+    const normalized = /^https?:\/\//i.test(value.trim())
+      ? value.trim()
+      : `https://${value.trim()}`;
+    const url = new URL(normalized);
+    return url.protocol === 'https:' &&
+      (url.hostname === 'boxd.it' || url.hostname === 'www.boxd.it') &&
+      /^\/[A-Za-z0-9]+\/?$/.test(url.pathname);
+  } catch (error) {
+    return false;
+  }
+}
+
+async function resolveShortListUrl(value, username) {
+  const params = new URLSearchParams({ action: 'resolve', url: value.trim() });
+  const response = await fetch(`/api/lists?${params}`);
+  if (!response.ok) throw await responseError(response, 'No se pudo resolver el enlace corto');
+
+  const data = await response.json();
+  const resolvedList = data && data.owner && data.slug
+    ? parseListUrl(`https://letterboxd.com/${data.owner}/list/${data.slug}/`, username)
+    : null;
+  if (!resolvedList) {
+    throw new Error('El enlace no corresponde a una lista pública del usuario indicado.');
+  }
+  return resolvedList;
+}
+
 function titleFromSlug(slug) {
   return slug.replace(/-/g, ' ');
 }
@@ -281,9 +310,19 @@ async function addListUrl() {
   if (!username) return;
 
   const input = document.getElementById('manualListUrl');
-  const parsedUrl = parseListUrl(input.value, username);
+  let parsedUrl = parseListUrl(input.value, username);
+  if (!parsedUrl && isBoxdShortUrl(input.value)) {
+    try {
+      setStatus('Resolviendo enlace corto de Letterboxd...');
+      parsedUrl = await resolveShortListUrl(input.value, username);
+    } catch (error) {
+      setStatus(`Error: ${error.message}`);
+      return;
+    }
+  }
+
   if (!parsedUrl) {
-    setStatus('Ingresa una URL pública de lista de este usuario, como letterboxd.com/usuario/list/nombre/.');
+    setStatus('Ingresa una URL de lista pública de Letterboxd o un enlace corto de boxd.it.');
     return;
   }
 

@@ -37,8 +37,120 @@ function validUsername(username) {
   return typeof username === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(username);
 }
 
+function validListHost(url) {
+  return url.protocol === 'https:' &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    ['boxd.it', 'www.boxd.it', 'letterboxd.com', 'www.letterboxd.com'].includes(url.hostname);
+}
+
+function listIdentity(url) {
+  if (!validListHost(url)) return null;
+  const match = url.pathname.match(/^\/([^/]+)\/list\/([A-Za-z0-9-]+)(?:\/page\/\d+)?\/?$/);
+  if (!match || !validUsername(match[1])) return null;
+  return { owner: match[1], slug: match[2] };
+}
+
+async function resolveShortListUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048) {
+    const error = new Error('Enlace corto inválido o requerido');
+    error.status = 400;
+    throw error;
+  }
+
+  let target;
+  try {
+    target = new URL(value);
+  } catch (error) {
+    const invalidUrl = new Error('Enlace corto inválido');
+    invalidUrl.status = 400;
+    throw invalidUrl;
+  }
+
+  if (
+    target.protocol !== 'https:' ||
+    !['boxd.it', 'www.boxd.it'].includes(target.hostname) ||
+    target.username ||
+    target.password ||
+    target.port ||
+    !/^\/[A-Za-z0-9]+\/?$/.test(target.pathname)
+  ) {
+    const invalidUrl = new Error('Solo se aceptan enlaces HTTPS válidos de boxd.it');
+    invalidUrl.status = 400;
+    throw invalidUrl;
+  }
+
+  for (let redirectCount = 0; redirectCount <= 5; redirectCount++) {
+    const response = await fetch(target.href, {
+      redirect: 'manual',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      }
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location || redirectCount === 5) {
+        const redirectError = new Error('El enlace corto tiene demasiadas redirecciones o no es válido');
+        redirectError.status = 502;
+        throw redirectError;
+      }
+
+      const nextTarget = new URL(location, target);
+      if (!validListHost(nextTarget)) {
+        const redirectError = new Error('El enlace corto redirige a un destino no permitido');
+        redirectError.status = 400;
+        throw redirectError;
+      }
+      target = nextTarget;
+      continue;
+    }
+
+    if (!response.ok) {
+      const upstreamError = new Error(`Letterboxd respondió ${response.status} al resolver la lista`);
+      upstreamError.status = 502;
+      throw upstreamError;
+    }
+
+    let identity = listIdentity(target);
+    if (!identity) {
+      const $ = cheerio.load(await response.text());
+      const canonicalHref = $('link[rel="canonical"]').attr('href');
+      if (canonicalHref) {
+        try {
+          identity = listIdentity(new URL(canonicalHref, target));
+        } catch (error) {
+          identity = null;
+        }
+      }
+    }
+
+    if (!identity) {
+      const notList = new Error('El enlace no redirige a una lista pública de Letterboxd');
+      notList.status = 404;
+      throw notList;
+    }
+
+    return identity;
+  }
+
+  const redirectError = new Error('No se pudo resolver el enlace corto');
+  redirectError.status = 502;
+  throw redirectError;
+}
+
 module.exports = async (req, res) => {
-  const { username, action, list } = req.query;
+  const { username, action, list, url } = req.query;
+
+  if (action === 'resolve') {
+    try {
+      const identity = await resolveShortListUrl(url);
+      return res.status(200).json(identity);
+    } catch (error) {
+      return res.status(error.status || 502).json({ error: error.message });
+    }
+  }
 
   if (!validUsername(username)) {
     return res.status(400).json({ error: 'Nombre de usuario inválido o requerido' });
