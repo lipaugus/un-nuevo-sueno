@@ -680,9 +680,7 @@ input[type="range"] {
 }
 
 .movie-providers img,
-.provider-chip img,
-.letterboxd-link img,
-.dialog-provider img {
+.letterboxd-link img {
   filter: grayscale(1);
 }
 
