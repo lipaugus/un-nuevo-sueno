@@ -372,17 +372,26 @@ input[type="range"] {
   font-weight: 500;
 }
 
+.provider-chip {
+  border: 1px solid transparent;
+}
+
 .facet-chip:hover,
 .provider-chip:hover {
   background: #252525;
 }
 
 .facet-chip.state-include,
-.facet-chip.selected {
+.facet-chip.selected:not(.provider-chip) {
   background: transparent;
   color: #f0f0f0;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.provider-chip.selected {
+  border-color: #bbb;
+  background: #292929;
 }
 
 .facet-chip.state-exclude {
@@ -679,7 +688,6 @@ input[type="range"] {
   border-radius: 0;
 }
 
-.movie-providers img,
 .letterboxd-link img {
   filter: grayscale(1);
 }
