@@ -394,6 +394,10 @@ input[type="range"] {
   background: #292929;
 }
 
+.provider-chip:not(.selected):hover:not(:disabled) {
+  border-color: transparent;
+}
+
 .facet-chip.state-exclude {
   background: transparent;
   color: #bdbdbd;
