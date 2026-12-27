@@ -2,6 +2,7 @@ const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w342';
 const MAX_SAVED_LISTS = 20;
 const MAX_SAVED_FILMS = 10000;
 const MAX_SAVED_MOVIES = 800;
+const SHARED_LISTS_KEY = 'letterboxd_lists_v1';
 
 let moviesData = [];
 let activeUsername = '';
@@ -19,7 +20,13 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('usernameInput').value = savedUsername;
     activateUser(savedUsername);
   } else {
+    const sharedState = loadSharedLists(createEmptyState());
+    userState.lists = sharedState.lists;
+    userState.selectedListSlugs = sharedState.selectedListSlugs;
+    userState.movies = sharedState.movies;
+    userState.movieCacheKey = sharedState.movieCacheKey;
     renderListSources();
+    showCachedSelection();
     renderMovies();
   }
 
@@ -28,10 +35,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('addListBtn').addEventListener('click', addListUrl);
   document.getElementById('includeWatchlist').addEventListener('change', async (event) => {
     const shouldIncludeWatchlist = event.target.checked;
-    const username = ensureActiveUser();
-    if (!username) {
-      event.target.checked = false;
-      return;
+    if (shouldIncludeWatchlist) {
+      const username = ensureActiveUser();
+      if (!username) {
+        event.target.checked = false;
+        return;
+      }
     }
 
     event.target.checked = shouldIncludeWatchlist;
@@ -88,7 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function createEmptyState() {
   return {
-    version: 3,
+    version: 4,
     watchlist: null,
     includeWatchlist: false,
     lists: [],
@@ -99,15 +108,23 @@ function createEmptyState() {
 }
 
 function stateStorageKey(username) {
-  return `letterboxd_state_v3_${encodeURIComponent(username)}`;
+  return `letterboxd_state_v4_${encodeURIComponent(username)}`;
 }
 
 function oldStateStorageKey(username) {
+  return `letterboxd_state_v3_${encodeURIComponent(username)}`;
+}
+
+function previousStateStorageKey(username) {
   return `letterboxd_state_v2_${encodeURIComponent(username)}`;
 }
 
 function cleanLegacyCaches(username) {
-  const oldKeys = [`watchlist_data_${username}`, oldStateStorageKey(username)];
+  const oldKeys = [
+    `watchlist_data_${username}`,
+    oldStateStorageKey(username),
+    previousStateStorageKey(username)
+  ];
   const oldPrefix = `letterboxd_data_${username}_`;
 
   for (let index = localStorage.length - 1; index >= 0; index--) {
@@ -126,12 +143,14 @@ function validCachedMovie(movie) {
     movie.providersByCountry;
 }
 
-function sanitizeSavedState(parsed, username, allowMovieCache) {
-  if (!parsed || !Array.isArray(parsed.lists)) return null;
+function listKey(list) {
+  return `${list.owner}/${list.slug}`;
+}
 
-  const lists = parsed.lists
+function sanitizeLists(parsedLists, selectedKeys) {
+  const lists = (Array.isArray(parsedLists) ? parsedLists : [])
     .map((list) => {
-      const parsedUrl = list && parseListUrl(list.url, username);
+      const parsedUrl = list && parseListUrl(list.url);
       if (!parsedUrl) return null;
       return {
         ...parsedUrl,
@@ -142,6 +161,19 @@ function sanitizeSavedState(parsed, username, allowMovieCache) {
     })
     .filter(Boolean)
     .slice(0, MAX_SAVED_LISTS);
+  const selections = new Set(Array.isArray(selectedKeys) ? selectedKeys : []);
+
+  return {
+    lists,
+    selectedListSlugs: lists
+      .filter((list) => selections.has(listKey(list)) || selections.has(list.slug))
+      .map(listKey)
+  };
+}
+
+function sanitizeSavedState(parsed, allowMovieCache) {
+  if (!parsed || !Array.isArray(parsed.lists)) return null;
+  const sanitizedLists = sanitizeLists(parsed.lists, parsed.selectedListSlugs);
 
   const parsedMovies = Array.isArray(parsed.movies) ? parsed.movies : [];
   const cachedMovies = allowMovieCache
@@ -152,7 +184,7 @@ function sanitizeSavedState(parsed, username, allowMovieCache) {
     : '';
 
   return {
-    version: 3,
+    version: 4,
     watchlist: parsed.watchlist && Array.isArray(parsed.watchlist.films)
       ? {
         films: parsed.watchlist.films,
@@ -160,12 +192,46 @@ function sanitizeSavedState(parsed, username, allowMovieCache) {
       }
       : null,
     includeWatchlist: parsed.includeWatchlist === true,
-    lists,
-    selectedListSlugs: Array.isArray(parsed.selectedListSlugs)
-      ? parsed.selectedListSlugs.filter((slug) => lists.some((list) => list.slug === slug))
-      : [],
+    lists: sanitizedLists.lists,
+    selectedListSlugs: sanitizedLists.selectedListSlugs,
     movies: cachedMovies,
     movieCacheKey: typeof movieCacheKey === 'string' ? movieCacheKey : ''
+  };
+}
+
+function loadSharedLists(fallbackState) {
+  const saved = localStorage.getItem(SHARED_LISTS_KEY);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      const sanitized = sanitizeLists(parsed.lists, parsed.selectedListSlugs);
+      const movies = Array.isArray(parsed.movies)
+        ? parsed.movies.filter(validCachedMovie).slice(0, MAX_SAVED_MOVIES)
+        : [];
+      return {
+        ...sanitized,
+        movies,
+        movieCacheKey: movies.length === (Array.isArray(parsed.movies) ? parsed.movies.length : 0)
+          ? (typeof parsed.movieCacheKey === 'string' ? parsed.movieCacheKey : '')
+          : ''
+      };
+    } catch (error) {
+      localStorage.removeItem(SHARED_LISTS_KEY);
+    }
+  }
+
+  const sanitized = sanitizeLists(
+    fallbackState && fallbackState.lists,
+    fallbackState && fallbackState.selectedListSlugs
+  );
+  return {
+    ...sanitized,
+    movies: fallbackState && Array.isArray(fallbackState.movies)
+      ? fallbackState.movies.filter(validCachedMovie).slice(0, MAX_SAVED_MOVIES)
+      : [],
+    movieCacheKey: fallbackState && typeof fallbackState.movieCacheKey === 'string'
+      ? fallbackState.movieCacheKey
+      : ''
   };
 }
 
@@ -173,7 +239,7 @@ function loadUserState(username) {
   const saved = localStorage.getItem(stateStorageKey(username));
   if (saved) {
     try {
-      const state = sanitizeSavedState(JSON.parse(saved), username, true);
+      const state = sanitizeSavedState(JSON.parse(saved), true);
       if (state) return state;
     } catch (error) {
       localStorage.removeItem(stateStorageKey(username));
@@ -183,10 +249,20 @@ function loadUserState(username) {
   const oldSaved = localStorage.getItem(oldStateStorageKey(username));
   if (oldSaved) {
     try {
-      const state = sanitizeSavedState(JSON.parse(oldSaved), username, false);
+      const state = sanitizeSavedState(JSON.parse(oldSaved), false);
       if (state) return state;
     } catch (error) {
       localStorage.removeItem(oldStateStorageKey(username));
+    }
+  }
+
+  const previousSaved = localStorage.getItem(previousStateStorageKey(username));
+  if (previousSaved) {
+    try {
+      const state = sanitizeSavedState(JSON.parse(previousSaved), false);
+      if (state) return state;
+    } catch (error) {
+      localStorage.removeItem(previousStateStorageKey(username));
     }
   }
 
@@ -216,6 +292,14 @@ function activateUser(username) {
   const hasSavedState = localStorage.getItem(stateStorageKey(username)) !== null;
   activeUsername = username;
   userState = loadUserState(username);
+  const sharedState = loadSharedLists(userState);
+  userState.lists = sharedState.lists;
+  userState.selectedListSlugs = sharedState.selectedListSlugs;
+  if (!userState.includeWatchlist) {
+    userState.movies = sharedState.movies;
+    userState.movieCacheKey = sharedState.movieCacheKey;
+  }
+  saveSharedLists();
   localStorage.setItem('lboxd_username', username);
   cleanLegacyCaches(username);
   if (!hasSavedState) saveUserState();
@@ -240,7 +324,7 @@ function ensureActiveUser() {
   return username;
 }
 
-function parseListUrl(value, username) {
+function parseListUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return null;
 
   let url;
@@ -257,8 +341,7 @@ function parseListUrl(value, username) {
   if (
     (url.hostname !== 'letterboxd.com' && url.hostname !== 'www.letterboxd.com') ||
     url.protocol !== 'https:' ||
-    !match ||
-    match[1].toLowerCase() !== username.toLowerCase()
+    !match
   ) {
     return null;
   }
@@ -286,17 +369,17 @@ function isBoxdShortUrl(value) {
   }
 }
 
-async function resolveShortListUrl(value, username) {
+async function resolveShortListUrl(value) {
   const params = new URLSearchParams({ action: 'resolve', url: value.trim() });
   const response = await fetch(`/api/lists?${params}`);
   if (!response.ok) throw await responseError(response, 'No se pudo resolver el enlace corto');
 
   const data = await response.json();
   const resolvedList = data && data.owner && data.slug
-    ? parseListUrl(`https://letterboxd.com/${data.owner}/list/${data.slug}/`, username)
+    ? parseListUrl(`https://letterboxd.com/${data.owner}/list/${data.slug}/`)
     : null;
   if (!resolvedList) {
-    throw new Error('El enlace no corresponde a una lista pública del usuario indicado.');
+    throw new Error('El enlace no corresponde a una lista pública de Letterboxd.');
   }
   return resolvedList;
 }
@@ -306,15 +389,12 @@ function titleFromSlug(slug) {
 }
 
 async function addListUrl() {
-  const username = ensureActiveUser();
-  if (!username) return;
-
   const input = document.getElementById('manualListUrl');
-  let parsedUrl = parseListUrl(input.value, username);
+  let parsedUrl = parseListUrl(input.value);
   if (!parsedUrl && isBoxdShortUrl(input.value)) {
     try {
       setStatus('Resolviendo enlace corto de Letterboxd...');
-      parsedUrl = await resolveShortListUrl(input.value, username);
+      parsedUrl = await resolveShortListUrl(input.value);
     } catch (error) {
       setStatus(`Error: ${error.message}`);
       return;
@@ -326,7 +406,8 @@ async function addListUrl() {
     return;
   }
 
-  const existing = userState.lists.find((list) => list.slug === parsedUrl.slug);
+  const parsedKey = listKey(parsedUrl);
+  const existing = userState.lists.find((list) => listKey(list) === parsedKey);
   if (!existing && userState.lists.length >= MAX_SAVED_LISTS) {
     setStatus(`Puedes guardar hasta ${MAX_SAVED_LISTS} listas en este dispositivo.`);
     return;
@@ -340,8 +421,8 @@ async function addListUrl() {
       updatedAt: 0
     });
   }
-  if (!userState.selectedListSlugs.includes(parsedUrl.slug)) {
-    userState.selectedListSlugs.push(parsedUrl.slug);
+  if (!userState.selectedListSlugs.includes(parsedKey)) {
+    userState.selectedListSlugs.push(parsedKey);
   }
 
   input.value = '';
@@ -369,8 +450,8 @@ function renderListSources() {
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.name = 'listSource';
-    checkbox.value = list.slug;
-    checkbox.checked = userState.selectedListSlugs.includes(list.slug);
+    checkbox.value = listKey(list);
+    checkbox.checked = userState.selectedListSlugs.includes(listKey(list));
     checkbox.addEventListener('change', () => {
       userState.selectedListSlugs = Array.from(
         container.querySelectorAll('input[name="listSource"]:checked')
@@ -397,7 +478,7 @@ function renderListSources() {
     removeButton.type = 'button';
     removeButton.className = 'list-remove';
     removeButton.textContent = 'Quitar';
-    removeButton.addEventListener('click', () => removeList(list.slug));
+    removeButton.addEventListener('click', () => removeList(listKey(list)));
 
     row.append(checkbox, link, cacheStatus, removeButton);
     container.appendChild(row);
@@ -408,15 +489,15 @@ function renderListSources() {
 
 function updateListButtons() {
   const hasSelection = userState.selectedListSlugs.some(
-    (slug) => userState.lists.some((list) => list.slug === slug)
+    (key) => userState.lists.some((list) => listKey(list) === key)
   );
   document.getElementById('scrapeBtn').disabled = !hasSelection;
   document.getElementById('refreshListsBtn').disabled = !hasSelection;
 }
 
-function removeList(slug) {
-  userState.lists = userState.lists.filter((list) => list.slug !== slug);
-  userState.selectedListSlugs = userState.selectedListSlugs.filter((item) => item !== slug);
+function removeList(key) {
+  userState.lists = userState.lists.filter((list) => listKey(list) !== key);
+  userState.selectedListSlugs = userState.selectedListSlugs.filter((item) => item !== key);
   renderListSources();
   saveUserState();
   showCachedSelection();
@@ -451,6 +532,9 @@ function saveLocalMappings(newMappings) {
 }
 
 function saveUserState() {
+  saveSharedLists();
+  if (!activeUsername) return;
+
   let remainingFilms = MAX_SAVED_FILMS;
   let skippedFilmCache = false;
 
@@ -465,7 +549,7 @@ function saveUserState() {
   }
 
   const snapshot = {
-    version: 3,
+    version: 4,
     watchlist: copySource(userState.watchlist),
     includeWatchlist: userState.includeWatchlist,
     lists: userState.lists.slice(0, MAX_SAVED_LISTS).map(copySource),
@@ -482,7 +566,7 @@ function saveUserState() {
     }
   } catch (error) {
     const lightSnapshot = {
-      version: 3,
+      version: 4,
       watchlist: userState.watchlist ? { ...userState.watchlist, films: null } : null,
       includeWatchlist: userState.includeWatchlist,
       lists: userState.lists.map((list) => ({ ...list, films: null })),
@@ -496,6 +580,42 @@ function saveUserState() {
     } catch (storageError) {
       setStatus('No se pudo guardar la información en este dispositivo.');
     }
+  }
+}
+
+function saveSharedLists() {
+  let remainingFilms = MAX_SAVED_FILMS;
+  const lists = userState.lists.slice(0, MAX_SAVED_LISTS).map((list) => {
+    if (!Array.isArray(list.films)) return { ...list, films: null };
+    if (list.films.length > remainingFilms) {
+      remainingFilms = 0;
+      return { ...list, films: null };
+    }
+    remainingFilms -= list.films.length;
+    return { ...list, films: list.films };
+  });
+  const listSources = userState.includeWatchlist ? [] : getSelectedSources();
+  const selectedListSlugs = new Set(listSources.flatMap((source) => source.films));
+  const expectedCacheKey = getMovieCacheKey(
+    listSources.map((source) => source.id),
+    Array.from(selectedListSlugs)
+  );
+  const canSaveMovieCache = !userState.includeWatchlist &&
+    userState.movieCacheKey === expectedCacheKey &&
+    userState.movies.length <= MAX_SAVED_MOVIES;
+  const movies = canSaveMovieCache ? userState.movies : [];
+  const snapshot = {
+    version: 1,
+    lists,
+    selectedListSlugs: userState.selectedListSlugs,
+    movies,
+    movieCacheKey: canSaveMovieCache ? expectedCacheKey : ''
+  };
+
+  try {
+    localStorage.setItem(SHARED_LISTS_KEY, JSON.stringify(snapshot));
+  } catch (error) {
+    setStatus('No se pudieron guardar las listas en este dispositivo.');
   }
 }
 
@@ -566,11 +686,14 @@ async function fetchWatchlist(username, forceRefresh) {
 }
 
 async function refreshEverything() {
-  const username = ensureActiveUser();
-  if (!username) return;
+  let username = null;
+  if (userState.includeWatchlist) {
+    username = ensureActiveUser();
+    if (!username) return;
+  }
 
   const selectedLists = userState.lists.filter(
-    (list) => userState.selectedListSlugs.includes(list.slug)
+    (list) => userState.selectedListSlugs.includes(listKey(list))
   );
   if (!userState.includeWatchlist && selectedLists.length === 0) {
     setStatus('Activa la Watchlist o selecciona al menos una lista para actualizar.');
@@ -600,11 +723,14 @@ async function refreshEverything() {
 }
 
 async function loadSelectedLists(forceRefresh) {
-  const username = ensureActiveUser();
-  if (!username) return;
+  let username = null;
+  if (userState.includeWatchlist) {
+    username = ensureActiveUser();
+    if (!username) return;
+  }
 
   const selectedLists = userState.lists.filter(
-    (list) => userState.selectedListSlugs.includes(list.slug)
+    (list) => userState.selectedListSlugs.includes(listKey(list))
   );
   if (selectedLists.length === 0) {
     setStatus('Añade y selecciona al menos una lista.');
@@ -658,15 +784,15 @@ function getSelectedSources() {
     userState.watchlist &&
     Array.isArray(userState.watchlist.films)
   ) {
-    sources.push({ id: 'watchlist', films: userState.watchlist.films });
+    sources.push({ id: `watchlist:${activeUsername}`, films: userState.watchlist.films });
   }
 
   userState.lists.forEach((list) => {
     if (
-      userState.selectedListSlugs.includes(list.slug) &&
+      userState.selectedListSlugs.includes(listKey(list)) &&
       Array.isArray(list.films)
     ) {
-      sources.push({ id: `list:${list.slug}`, films: list.films });
+      sources.push({ id: `list:${listKey(list)}`, films: list.films });
     }
   });
   return sources;
@@ -683,7 +809,7 @@ function getMovieCacheKey(sources, slugs) {
     hash ^= 0;
     hash = Math.imul(hash, 16777619);
   });
-  return `tmdb-v2:${sourceKey}:${slugs.length}:${(hash >>> 0).toString(36)}`;
+  return `tmdb-v3:${sourceKey}:${slugs.length}:${(hash >>> 0).toString(36)}`;
 }
 
 async function updateCombinedMovies() {
