@@ -386,23 +386,16 @@ button.origin-country-option {
 
 button.origin-country-option:hover {
   background: transparent;
+  border-color: #292929;
   color: #fff;
 }
 
 .origin-country-indicator {
   width: 20px;
-  color: var(--muted);
+  color: #fff;
   font-size: 0.95rem;
   font-weight: 650;
   text-align: right;
-}
-
-.origin-country-option.state-include .origin-country-indicator {
-  color: #9aaa88;
-}
-
-.origin-country-option.state-exclude .origin-country-indicator {
-  color: #b58f8f;
 }
 
 #runtimeDisplay,
