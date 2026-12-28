@@ -20,7 +20,9 @@ function getLastPage($) {
 async function fetchLetterboxdPage(url) {
   const response = await fetch(url, {
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      'Cache-Control': 'no-cache, no-store',
+      Pragma: 'no-cache'
     }
   });
 
@@ -141,6 +143,7 @@ async function resolveShortListUrl(value) {
 }
 
 module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
   const { username, action, list, url } = req.query;
 
   if (action === 'resolve') {

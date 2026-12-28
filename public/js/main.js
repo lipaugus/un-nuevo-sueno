@@ -794,7 +794,7 @@ async function scrapeList(list) {
     username: list.owner,
     list: list.slug
   });
-  const response = await fetch(`/api/lists?${params}`);
+  const response = await fetch(`/api/lists?${params}`, { cache: 'no-store' });
   if (!response.ok) throw await responseError(response, `Error en "${list.title}"`);
 
   const data = await response.json();
