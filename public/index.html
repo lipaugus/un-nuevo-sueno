@@ -88,18 +88,24 @@
           </div>
 
           <div class="filter-group">
-            <span class="filter-label">Idioma original</span>
-            <div id="languageFilters" class="facet-list"></div>
+            <details class="facet-dropdown">
+              <summary class="filter-label">
+                <span>Idioma original</span>
+                <span id="languageFilterCount" class="facet-dropdown-count"></span>
+              </summary>
+              <p class="facet-dropdown-hint">Pulsa para incluir, excluir y volver al estado neutral.</p>
+              <div id="languageFilters" class="facet-dropdown-options" role="group" aria-label="Idioma original"></div>
+            </details>
           </div>
 
           <div class="filter-group">
-            <details class="origin-country-menu">
+            <details class="facet-dropdown">
               <summary class="filter-label">
                 <span>País de origen</span>
-                <span id="originCountryFilterCount" class="origin-country-count"></span>
+                <span id="originCountryFilterCount" class="facet-dropdown-count"></span>
               </summary>
-              <p class="origin-country-hint">Pulsa para incluir, excluir y volver al estado neutral.</p>
-              <div id="originFilters" class="origin-country-options" role="group" aria-label="País de origen"></div>
+              <p class="facet-dropdown-hint">Pulsa para incluir, excluir y volver al estado neutral.</p>
+              <div id="originFilters" class="facet-dropdown-options" role="group" aria-label="País de origen"></div>
             </details>
           </div>
         </div>

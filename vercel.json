@@ -2,6 +2,9 @@
   "functions": {
     "api/country-names.js": {
       "includeFiles": "data/country_isos.csv"
+    },
+    "api/language-names.js": {
+      "includeFiles": "data/language_isos.csv"
     }
   },
   "rewrites": [

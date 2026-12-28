@@ -10,9 +10,10 @@ let userState = createEmptyState();
 let countries = [{ iso_3166_1: 'AR', name: 'Argentina' }];
 let countryNames = new Map([['AR', 'Argentina']]);
 let originCountryNames = new Map();
+let languageNames = new Map();
 let genreStates = new Map();
 let originStates = new Map();
-let selectedLanguages = new Set();
+let languageStates = new Map();
 let selectedProviders = new Set();
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -95,6 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderRuntimeLabel();
   loadCountries();
   loadOriginCountryNames();
+  loadLanguageNames();
 });
 
 function createEmptyState() {
@@ -309,7 +311,7 @@ function activateUser(username) {
   document.getElementById('includeWatchlist').checked = userState.includeWatchlist;
   genreStates = new Map();
   originStates = new Map();
-  selectedLanguages = new Set();
+  languageStates = new Map();
   selectedProviders = new Set();
   renderListSources();
   showCachedSelection();
@@ -677,6 +679,29 @@ async function loadOriginCountryNames() {
   }
 }
 
+async function loadLanguageNames() {
+  try {
+    const response = await fetch('/api/language-names');
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `El servidor respondió ${response.status}`);
+    }
+
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error('La respuesta de idiomas no tiene el formato esperado');
+    languageNames = new Map(
+      data
+        .filter((language) => /^[a-z]{2}$/.test(language.two_letters) && language.spanish_name)
+        .map((language) => [language.two_letters, language.spanish_name])
+    );
+    if (languageNames.size === 0) throw new Error('No hay nombres de idiomas válidos');
+    renderFilterOptions();
+    renderMovies();
+  } catch (error) {
+    setStatus(`No se pudieron cargar los nombres de idiomas: ${error.message}`);
+  }
+}
+
 async function loadWatchlist(forceRefresh) {
   const username = ensureActiveUser();
   if (!username) return;
@@ -974,7 +999,7 @@ function renderFilterOptions() {
   moviesData.forEach((movie) => {
     movie.genres.forEach((genre) => genres.set(genre.id, genre.name));
     movie.origin_country.forEach((code) => origins.add(code));
-    if (movie.original_language) languages.add(movie.original_language);
+    if (movie.original_language) languages.add(movie.original_language.toLowerCase());
     (movie.providersByCountry[country] || []).forEach((provider) => {
       providers.set(provider.provider_id, provider);
     });
@@ -982,7 +1007,7 @@ function renderFilterOptions() {
 
   pruneMap(genreStates, new Set(Array.from(genres.keys(), String)));
   pruneMap(originStates, origins);
-  selectedLanguages = new Set(Array.from(selectedLanguages).filter((code) => languages.has(code)));
+  pruneMap(languageStates, languages);
   selectedProviders = new Set(
     Array.from(selectedProviders).filter((id) => providers.has(Number(id)))
   );
@@ -992,23 +1017,25 @@ function renderFilterOptions() {
     Array.from(genres, ([id, name]) => ({ id: String(id), name })),
     genreStates
   );
-  renderOriginFilters(
+  renderTriStateDropdown(
     document.getElementById('originFilters'),
+    document.getElementById('originCountryFilterCount'),
     Array.from(origins, (code) => ({ id: code, name: originCountryName(code) })),
     originStates
   );
-  renderMultiFilters(
+  renderTriStateDropdown(
     document.getElementById('languageFilters'),
-    Array.from(languages, (code) => ({ id: code, name: window.MovieData.languageName(code) })),
-    selectedLanguages
+    document.getElementById('languageFilterCount'),
+    Array.from(languages, (code) => ({ id: code, name: languageName(code) })),
+    languageStates
   );
   renderProviderFilters(Array.from(providers.values()));
 }
 
-function renderOriginFilters(container, options, stateMap) {
+function renderTriStateDropdown(container, countElement, options, stateMap) {
   container.replaceChildren();
   const activeCount = Array.from(stateMap.values()).filter((state) => state !== 'neutral').length;
-  document.getElementById('originCountryFilterCount').textContent =
+  countElement.textContent =
     activeCount === 0 ? '' : `${activeCount} activo${activeCount === 1 ? '' : 's'}`;
 
   if (options.length === 0) {
@@ -1021,7 +1048,7 @@ function renderOriginFilters(container, options, stateMap) {
     const button = document.createElement('button');
     const state = stateMap.get(option.id) || 'neutral';
     button.type = 'button';
-    button.className = `origin-country-option state-${state}`;
+    button.className = `facet-dropdown-option state-${state}`;
     button.setAttribute('aria-pressed', String(state !== 'neutral'));
     button.setAttribute(
       'aria-label',
@@ -1031,7 +1058,7 @@ function renderOriginFilters(container, options, stateMap) {
     const name = document.createElement('span');
     name.textContent = option.name;
     const indicator = document.createElement('span');
-    indicator.className = 'origin-country-indicator';
+    indicator.className = 'facet-dropdown-indicator';
     indicator.setAttribute('aria-hidden', 'true');
     indicator.textContent = state === 'include' ? '✓' : state === 'exclude' ? '×' : '';
     button.append(name, indicator);
@@ -1079,30 +1106,6 @@ function renderTriStateFilters(container, options, stateMap) {
       if (!current) stateMap.set(option.id, 'include');
       else if (current === 'include') stateMap.set(option.id, 'exclude');
       else stateMap.delete(option.id);
-      renderFilterOptions();
-      renderMovies();
-    });
-    container.appendChild(button);
-  });
-}
-
-function renderMultiFilters(container, options, selections) {
-  container.replaceChildren();
-  if (options.length === 0) {
-    container.appendChild(emptyFacet());
-    return;
-  }
-
-  options.sort((left, right) => left.name.localeCompare(right.name));
-  options.forEach((option) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `facet-chip${selections.has(option.id) ? ' selected' : ''}`;
-    button.setAttribute('aria-pressed', String(selections.has(option.id)));
-    button.textContent = option.name;
-    button.addEventListener('click', () => {
-      if (selections.has(option.id)) selections.delete(option.id);
-      else selections.add(option.id);
       renderFilterOptions();
       renderMovies();
     });
@@ -1158,6 +1161,11 @@ function originCountryName(code) {
   return originCountryNames.get(code) || countryName(code);
 }
 
+function languageName(code) {
+  const normalized = code.toLowerCase();
+  return languageNames.get(normalized) || window.MovieData.languageName(normalized);
+}
+
 function renderRuntimeLabel() {
   const value = Number(document.getElementById('maxRuntime').value);
   document.getElementById('runtimeDisplay').textContent =
@@ -1173,7 +1181,7 @@ function renderMovies() {
     country: currentCountry,
     genreStates,
     originStates,
-    languages: selectedLanguages,
+    languageStates,
     providers: selectedProviders,
     maxRuntime: Number(document.getElementById('maxRuntime').value),
     releasedDigital: document.getElementById('releasedDigital').checked,

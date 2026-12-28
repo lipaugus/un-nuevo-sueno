@@ -325,7 +325,7 @@ select {
   font-weight: 650;
 }
 
-.origin-country-menu > summary {
+.facet-dropdown > summary {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -333,21 +333,21 @@ select {
   list-style: none;
 }
 
-.origin-country-menu > summary::-webkit-details-marker {
+.facet-dropdown > summary::-webkit-details-marker {
   display: none;
 }
 
-.origin-country-menu > summary::after {
+.facet-dropdown > summary::after {
   content: "+";
   color: var(--muted);
   font-weight: 400;
 }
 
-.origin-country-menu[open] > summary::after {
+.facet-dropdown[open] > summary::after {
   content: "−";
 }
 
-.origin-country-count {
+.facet-dropdown-count {
   margin-left: auto;
   margin-right: 8px;
   color: var(--muted);
@@ -355,19 +355,19 @@ select {
   font-weight: 400;
 }
 
-.origin-country-hint {
+.facet-dropdown-hint {
   margin: 0 0 7px;
   color: var(--muted);
   font-size: 0.74rem;
 }
 
-.origin-country-options {
+.facet-dropdown-options {
   max-height: 240px;
   overflow-y: auto;
   border-top: 1px solid var(--line);
 }
 
-button.origin-country-option {
+button.facet-dropdown-option {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -384,13 +384,13 @@ button.origin-country-option {
   text-align: left;
 }
 
-button.origin-country-option:hover {
+button.facet-dropdown-option:hover {
   background: transparent;
   border-color: #292929;
   color: #fff;
 }
 
-.origin-country-indicator {
+.facet-dropdown-indicator {
   width: 20px;
   color: #fff;
   font-size: 0.95rem;

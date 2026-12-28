@@ -134,10 +134,18 @@
       if (state === 'exclude') excludedOrigins.push(code);
     });
 
+    const includedLanguages = [];
+    const excludedLanguages = [];
+    options.languageStates.forEach((state, code) => {
+      if (state === 'include') includedLanguages.push(code);
+      if (state === 'exclude') excludedLanguages.push(code);
+    });
+
     const currentDay = today();
     const filtered = movies.filter((movie) => {
       const genreIds = new Set(movie.genres.map((genre) => Number(genre.id)));
       const origins = new Set(movie.origin_country);
+      const originalLanguage = String(movie.original_language || '').toLowerCase();
       const selectedProviders = movie.providersByCountry[options.country] || [];
       const theatricalDate = movie.theatricalDates[options.country] || '';
 
@@ -145,10 +153,8 @@
       if (excludedGenres.some((id) => genreIds.has(id))) return false;
       if (includedOrigins.length && !includedOrigins.some((code) => origins.has(code))) return false;
       if (excludedOrigins.some((code) => origins.has(code))) return false;
-      if (
-        options.languages.size > 0 &&
-        !options.languages.has(movie.original_language)
-      ) return false;
+      if (includedLanguages.length && !includedLanguages.includes(originalLanguage)) return false;
+      if (excludedLanguages.includes(originalLanguage)) return false;
       if (
         options.providers.size > 0 &&
         !selectedProviders.some((provider) => options.providers.has(Number(provider.provider_id)))
