@@ -54,6 +54,31 @@ function listIdentity(url) {
   return { owner: match[1], slug: match[2] };
 }
 
+function listFromRequest(url, username, list) {
+  if (typeof url === 'string' && url.length <= 2048) {
+    try {
+      const target = new URL(url);
+      const identity = listIdentity(target);
+      if (!identity) return null;
+      target.pathname = `/${identity.owner}/list/${identity.slug}/`;
+      target.search = '';
+      target.hash = '';
+      return { ...identity, baseUrl: target.href };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  if (!validUsername(username) || typeof list !== 'string' || !/^[A-Za-z0-9-]+$/.test(list)) {
+    return null;
+  }
+  return {
+    owner: username,
+    slug: list,
+    baseUrl: `https://letterboxd.com/${username}/list/${list}/`
+  };
+}
+
 async function resolveShortListUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) {
     const error = new Error('Enlace corto inválido o requerido');
@@ -155,7 +180,7 @@ module.exports = async (req, res) => {
     }
   }
 
-  if (!validUsername(username)) {
+  if (action === 'discover' && !validUsername(username)) {
     return res.status(400).json({ error: 'Nombre de usuario inválido o requerido' });
   }
 
@@ -163,7 +188,8 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: 'Acción inválida' });
   }
 
-  if (action === 'films' && (typeof list !== 'string' || !/^[A-Za-z0-9-]+$/.test(list))) {
+  const requestedList = action === 'films' ? listFromRequest(url, username, list) : null;
+  if (action === 'films' && !requestedList) {
     return res.status(400).json({ error: 'Lista inválida o requerida' });
   }
 
@@ -213,18 +239,15 @@ module.exports = async (req, res) => {
       return res.status(200).json({ lists: Array.from(lists.values()) });
     }
 
-    const firstPage = await fetchLetterboxdPage(
-      `https://letterboxd.com/${username}/list/${list}/page/1/`
-    );
+    const { baseUrl } = requestedList;
+    const firstPage = await fetchLetterboxdPage(baseUrl);
     const lastPage = getLastPage(firstPage);
     const filmQueries = new Set();
 
     for (let page = 1; page <= lastPage; page++) {
       const $ = page === 1
         ? firstPage
-        : await fetchLetterboxdPage(
-          `https://letterboxd.com/${username}/list/${list}/page/${page}/`
-        );
+        : await fetchLetterboxdPage(`${baseUrl}page/${page}/`);
 
       $('[data-item-slug]').each((_, element) => {
         const slug = $(element).attr('data-item-slug');

@@ -782,7 +782,7 @@ async function loadSelectedLists(forceRefresh) {
     }
 
     renderListSources();
-    await updateCombinedMovies();
+    await updateCombinedMovies(forceRefresh);
   } catch (error) {
     setStatus(`Error: ${error.message}`);
   }
@@ -791,8 +791,7 @@ async function loadSelectedLists(forceRefresh) {
 async function scrapeList(list) {
   const params = new URLSearchParams({
     action: 'films',
-    username: list.owner,
-    list: list.slug
+    url: list.url
   });
   const response = await fetch(`/api/lists?${params}`, { cache: 'no-store' });
   if (!response.ok) throw await responseError(response, `Error en "${list.title}"`);
@@ -837,7 +836,7 @@ function getMovieCacheKey(sources, slugs) {
   return `tmdb-v3:${sourceKey}:${slugs.length}:${(hash >>> 0).toString(36)}`;
 }
 
-async function updateCombinedMovies() {
+async function updateCombinedMovies(forceRefresh = false) {
   const sources = getSelectedSources();
   const sourceIds = sources.map((source) => source.id).sort();
   const slugs = Array.from(new Set(sources.flatMap((source) => source.films)));
@@ -854,7 +853,7 @@ async function updateCombinedMovies() {
   }
 
   const cacheKey = getMovieCacheKey(sourceIds, slugs);
-  if (userState.movieCacheKey === cacheKey && userState.movies.length > 0) {
+  if (!forceRefresh && userState.movieCacheKey === cacheKey && userState.movies.length > 0) {
     moviesData = userState.movies;
     renderFilterOptions();
     renderMovies();
