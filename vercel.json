@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/country-names.js": {
+      "includeFiles": "data/country_isos.csv"
+    }
+  },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/public/$1" }

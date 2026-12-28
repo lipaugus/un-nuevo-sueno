@@ -9,6 +9,7 @@ let activeUsername = '';
 let userState = createEmptyState();
 let countries = [{ iso_3166_1: 'AR', name: 'Argentina' }];
 let countryNames = new Map([['AR', 'Argentina']]);
+let originCountryNames = new Map();
 let genreStates = new Map();
 let originStates = new Map();
 let selectedLanguages = new Set();
@@ -93,6 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   renderRuntimeLabel();
   loadCountries();
+  loadOriginCountryNames();
 });
 
 function createEmptyState() {
@@ -652,6 +654,29 @@ async function loadCountries() {
   }
 }
 
+async function loadOriginCountryNames() {
+  try {
+    const response = await fetch('/api/country-names');
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || `El servidor respondió ${response.status}`);
+    }
+
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error('La respuesta de países no tiene el formato esperado');
+    originCountryNames = new Map(
+      data
+        .filter((country) => /^[A-Z]{2}$/.test(country.iso_3166_1) && country.name)
+        .map((country) => [country.iso_3166_1, country.name])
+    );
+    if (originCountryNames.size === 0) throw new Error('No hay nombres de países válidos');
+    renderFilterOptions();
+    renderMovies();
+  } catch (error) {
+    setStatus(`No se pudieron cargar los nombres de países de origen: ${error.message}`);
+  }
+}
+
 async function loadWatchlist(forceRefresh) {
   const username = ensureActiveUser();
   if (!username) return;
@@ -968,9 +993,9 @@ function renderFilterOptions() {
     Array.from(genres, ([id, name]) => ({ id: String(id), name })),
     genreStates
   );
-  renderTriStateFilters(
+  renderOriginFilters(
     document.getElementById('originFilters'),
-    Array.from(origins, (code) => ({ id: code, name: countryName(code) })),
+    Array.from(origins, (code) => ({ id: code, name: originCountryName(code) })),
     originStates
   );
   renderMultiFilters(
@@ -979,6 +1004,49 @@ function renderFilterOptions() {
     selectedLanguages
   );
   renderProviderFilters(Array.from(providers.values()));
+}
+
+function renderOriginFilters(container, options, stateMap) {
+  container.replaceChildren();
+  const activeCount = Array.from(stateMap.values()).filter((state) => state !== 'neutral').length;
+  document.getElementById('originCountryFilterCount').textContent =
+    activeCount === 0 ? '' : `${activeCount} activo${activeCount === 1 ? '' : 's'}`;
+
+  if (options.length === 0) {
+    container.appendChild(emptyFacet());
+    return;
+  }
+
+  options.sort((left, right) => left.name.localeCompare(right.name, 'es'));
+  options.forEach((option) => {
+    const button = document.createElement('button');
+    const state = stateMap.get(option.id) || 'neutral';
+    button.type = 'button';
+    button.className = `origin-country-option state-${state}`;
+    button.setAttribute('aria-pressed', String(state !== 'neutral'));
+    button.setAttribute(
+      'aria-label',
+      `${option.name}: ${state === 'include' ? 'incluido' : state === 'exclude' ? 'excluido' : 'neutral'}. Pulsa para cambiar el estado.`
+    );
+
+    const name = document.createElement('span');
+    name.textContent = option.name;
+    const indicator = document.createElement('span');
+    indicator.className = 'origin-country-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+    indicator.textContent = state === 'include' ? '✓' : state === 'exclude' ? '×' : '';
+    button.append(name, indicator);
+
+    button.addEventListener('click', () => {
+      const current = stateMap.get(option.id);
+      if (!current) stateMap.set(option.id, 'include');
+      else if (current === 'include') stateMap.set(option.id, 'exclude');
+      else stateMap.delete(option.id);
+      renderFilterOptions();
+      renderMovies();
+    });
+    container.appendChild(button);
+  });
 }
 
 function pruneMap(map, validIds) {
@@ -1085,6 +1153,10 @@ function emptyFacet() {
 
 function countryName(code) {
   return countryNames.get(code) || code;
+}
+
+function originCountryName(code) {
+  return originCountryNames.get(code) || countryName(code);
 }
 
 function renderRuntimeLabel() {

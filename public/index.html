@@ -93,8 +93,14 @@
           </div>
 
           <div class="filter-group">
-            <span class="filter-label">País de origen <span class="tri-state-hint">Incluir · excluir · neutral</span></span>
-            <div id="originFilters" class="facet-list"></div>
+            <details class="origin-country-menu">
+              <summary class="filter-label">
+                <span>País de origen</span>
+                <span id="originCountryFilterCount" class="origin-country-count"></span>
+              </summary>
+              <p class="origin-country-hint">Pulsa para incluir, excluir y volver al estado neutral.</p>
+              <div id="originFilters" class="origin-country-options" role="group" aria-label="País de origen"></div>
+            </details>
           </div>
         </div>
       </details>
