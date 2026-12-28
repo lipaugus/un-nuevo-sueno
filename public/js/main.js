@@ -1163,7 +1163,8 @@ function originCountryName(code) {
 
 function languageName(code) {
   const normalized = code.toLowerCase();
-  return languageNames.get(normalized) || window.MovieData.languageName(normalized);
+  const name = languageNames.get(normalized) || window.MovieData.languageName(normalized);
+  return name.charAt(0).toLocaleUpperCase('es') + name.slice(1);
 }
 
 function renderRuntimeLabel() {
