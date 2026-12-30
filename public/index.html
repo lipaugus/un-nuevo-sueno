@@ -18,8 +18,7 @@
           <label for="usernameInput">Usuario de Letterboxd (solo Watchlist)</label>
           <div class="username-controls">
             <input type="text" id="usernameInput" placeholder="usuario" autocomplete="username">
-            <button id="loadBtn" type="button">Cargar Watchlist</button>
-            <button id="refreshBtn" class="button-secondary" type="button">Actualizar fuentes</button>
+            <button id="loadBtn" class="watchlist-load-button" type="button" aria-label="Cargar Watchlist" title="Cargar Watchlist">→</button>
           </div>
           <div class="manual-list-input">
             <label for="manualListUrl">Añadir lista pública (puede ser de otro usuario)</label>
@@ -33,12 +32,12 @@
             <input id="includeWatchlist" type="checkbox">
             <span>
               <strong>Incluir Watchlist</strong>
-              <small>Desactivado: se cargarán solo las listas seleccionadas.</small>
+              <small>Al seleccionarla, también se actualizará junto con las listas.</small>
             </span>
           </label>
           <div class="list-actions">
             <button id="scrapeBtn" type="button" disabled>Cargar listas seleccionadas</button>
-            <button id="refreshListsBtn" type="button" class="button-secondary" disabled>Actualizar listas seleccionadas</button>
+            <button id="refreshListsBtn" type="button" class="button-secondary" disabled>Actualizar fuentes seleccionadas</button>
           </div>
         </div>
 
@@ -83,8 +82,14 @@
           </div>
 
           <div class="filter-group filter-group-wide">
-            <span class="filter-label">Géneros <span class="tri-state-hint">Incluir · excluir · neutral</span></span>
-            <div id="genreFilters" class="facet-list"></div>
+            <details class="facet-dropdown">
+              <summary class="filter-label">
+                <span>Géneros</span>
+                <span id="genreFilterCount" class="facet-dropdown-count"></span>
+              </summary>
+              <p class="facet-dropdown-hint">Pulsa para incluir, excluir y volver al estado neutral.</p>
+              <div id="genreFilters" class="facet-dropdown-options" role="group" aria-label="Géneros"></div>
+            </details>
           </div>
 
           <div class="filter-group">

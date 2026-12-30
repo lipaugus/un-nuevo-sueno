@@ -35,7 +35,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.getElementById('loadBtn').addEventListener('click', () => loadWatchlist(false));
-  document.getElementById('refreshBtn').addEventListener('click', refreshEverything);
   document.getElementById('addListBtn').addEventListener('click', addListUrl);
   document.getElementById('includeWatchlist').addEventListener('change', async (event) => {
     const shouldIncludeWatchlist = event.target.checked;
@@ -50,6 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
     event.target.checked = shouldIncludeWatchlist;
     userState.includeWatchlist = shouldIncludeWatchlist;
     saveUserState();
+    updateListButtons();
     if (!shouldIncludeWatchlist) {
       showCachedSelection();
     } else if (userState.watchlist && Array.isArray(userState.watchlist.films)) {
@@ -484,7 +484,9 @@ function renderListSources() {
     const removeButton = document.createElement('button');
     removeButton.type = 'button';
     removeButton.className = 'list-remove';
-    removeButton.textContent = 'Quitar';
+    removeButton.textContent = '×';
+    removeButton.setAttribute('aria-label', `Quitar lista "${list.title}"`);
+    removeButton.title = `Quitar lista "${list.title}"`;
     removeButton.addEventListener('click', () => removeList(listKey(list)));
 
     row.append(checkbox, link, cacheStatus, removeButton);
@@ -499,7 +501,7 @@ function updateListButtons() {
     (key) => userState.lists.some((list) => listKey(list) === key)
   );
   document.getElementById('scrapeBtn').disabled = !hasSelection;
-  document.getElementById('refreshListsBtn').disabled = !hasSelection;
+  document.getElementById('refreshListsBtn').disabled = !hasSelection && !userState.includeWatchlist;
 }
 
 function removeList(key) {
@@ -712,6 +714,7 @@ async function loadWatchlist(forceRefresh) {
   userState.includeWatchlist = true;
   document.getElementById('includeWatchlist').checked = true;
   saveUserState();
+  updateListButtons();
 
   try {
     await fetchWatchlist(username, forceRefresh);
@@ -738,43 +741,6 @@ async function fetchWatchlist(username, forceRefresh) {
   saveUserState();
 }
 
-async function refreshEverything() {
-  let username = null;
-  if (userState.includeWatchlist) {
-    username = ensureActiveUser();
-    if (!username) return;
-  }
-
-  const selectedLists = userState.lists.filter(
-    (list) => userState.selectedListSlugs.includes(listKey(list))
-  );
-  if (!userState.includeWatchlist && selectedLists.length === 0) {
-    setStatus('Activa la Watchlist o selecciona al menos una lista para actualizar.');
-    return;
-  }
-
-  try {
-    if (userState.includeWatchlist) {
-      setProgress(5, 'Actualizando Watchlist de Letterboxd...');
-      await fetchWatchlist(username, true);
-    }
-
-    for (let index = 0; index < selectedLists.length; index++) {
-      setProgress(
-        10 + Math.round((index / Math.max(selectedLists.length, 1)) * 20),
-        `Actualizando lista ${index + 1} de ${selectedLists.length}...`
-      );
-      await scrapeList(selectedLists[index]);
-    }
-
-    saveUserState();
-    renderListSources();
-    await updateCombinedMovies();
-  } catch (error) {
-    setStatus(`Error: ${error.message}`);
-  }
-}
-
 async function loadSelectedLists(forceRefresh) {
   let username = null;
   if (userState.includeWatchlist) {
@@ -785,24 +751,22 @@ async function loadSelectedLists(forceRefresh) {
   const selectedLists = userState.lists.filter(
     (list) => userState.selectedListSlugs.includes(listKey(list))
   );
-  if (selectedLists.length === 0) {
-    setStatus('Añade y selecciona al menos una lista.');
+  if (selectedLists.length === 0 && !userState.includeWatchlist) {
+    setStatus('Añade y selecciona al menos una lista o activa la Watchlist.');
     return;
   }
 
   try {
-    if (
-      userState.includeWatchlist &&
-      (!userState.watchlist || !Array.isArray(userState.watchlist.films))
-    ) {
-      await fetchWatchlist(username, false);
+    if (userState.includeWatchlist) {
+      await fetchWatchlist(username, forceRefresh);
     }
 
     for (let index = 0; index < selectedLists.length; index++) {
       const list = selectedLists[index];
       if (!forceRefresh && Array.isArray(list.films)) continue;
       setProgress(
-        5 + Math.round((index / Math.max(selectedLists.length, 1)) * 25),
+        (userState.includeWatchlist ? 20 : 5) +
+          Math.round((index / Math.max(selectedLists.length, 1)) * 20),
         `${forceRefresh ? 'Actualizando' : 'Cargando'} "${list.title}"...`
       );
       await scrapeList(list);
@@ -1060,8 +1024,9 @@ function renderFilterOptions() {
     Array.from(selectedProviders).filter((id) => providers.has(Number(id)))
   );
 
-  renderTriStateFilters(
+  renderTriStateDropdown(
     document.getElementById('genreFilters'),
+    document.getElementById('genreFilterCount'),
     Array.from(genres, ([id, name]) => ({ id: String(id), name })),
     genreStates
   );
@@ -1126,38 +1091,6 @@ function renderTriStateDropdown(container, countElement, options, stateMap) {
 function pruneMap(map, validIds) {
   Array.from(map.keys()).forEach((id) => {
     if (!validIds.has(String(id))) map.delete(id);
-  });
-}
-
-function renderTriStateFilters(container, options, stateMap) {
-  container.replaceChildren();
-  if (options.length === 0) {
-    container.appendChild(emptyFacet());
-    return;
-  }
-
-  options.sort((left, right) => left.name.localeCompare(right.name));
-  options.forEach((option) => {
-    const button = document.createElement('button');
-    const state = stateMap.get(option.id) || 'neutral';
-    button.type = 'button';
-    button.className = `facet-chip state-${state}`;
-    button.setAttribute('aria-pressed', String(state !== 'neutral'));
-    button.textContent = option.name;
-    if (state !== 'neutral') {
-      const stateLabel = document.createElement('small');
-      stateLabel.textContent = state === 'include' ? 'Incluir' : 'Excluir';
-      button.appendChild(stateLabel);
-    }
-    button.addEventListener('click', () => {
-      const current = stateMap.get(option.id);
-      if (!current) stateMap.set(option.id, 'include');
-      else if (current === 'include') stateMap.set(option.id, 'exclude');
-      else stateMap.delete(option.id);
-      renderFilterOptions();
-      renderMovies();
-    });
-    container.appendChild(button);
   });
 }
 

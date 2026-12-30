@@ -150,6 +150,13 @@ select {
   flex: 1;
 }
 
+.watchlist-load-button {
+  min-width: 42px;
+  color: #fff;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
 .manual-list-input {
   margin-top: 20px;
 }
@@ -195,7 +202,13 @@ select {
   border: 0;
   border-bottom: 0;
   background: transparent;
-  color: #aaa;
+  color: #fff;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.list-choice button:hover {
+  color: #fff;
 }
 
 .source-option {
@@ -398,8 +411,7 @@ button.facet-dropdown-option:hover {
   text-align: right;
 }
 
-#runtimeDisplay,
-.tri-state-hint {
+#runtimeDisplay {
   margin-left: 6px;
   color: var(--muted);
   font-size: 0.75rem;
@@ -786,16 +798,12 @@ input[type="range"] {
     padding: 0;
   }
 
-  .username-controls {
-    flex-wrap: wrap;
-  }
-
   .username-controls input {
-    flex-basis: 100%;
+    flex: 1 1 auto;
   }
 
-  .username-controls button {
-    flex: 1;
+  .username-controls .watchlist-load-button {
+    flex: 0 0 42px;
   }
 
   .manual-list-controls,
