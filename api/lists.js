@@ -1,6 +1,7 @@
 const cheerio = require('cheerio');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let refreshRequestId = 0;
 
 function getLastPage($) {
   let lastPage = 1;
@@ -17,8 +18,13 @@ function getLastPage($) {
   return lastPage;
 }
 
-async function fetchLetterboxdPage(url) {
-  const response = await fetch(url, {
+async function fetchLetterboxdPage(url, forceFresh = false) {
+  const requestUrl = new URL(url);
+  if (forceFresh) {
+    requestUrl.searchParams.set('_refresh', `${Date.now()}-${++refreshRequestId}`);
+  }
+
+  const response = await fetch(requestUrl, {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
       'Cache-Control': 'no-cache, no-store',
@@ -240,14 +246,14 @@ module.exports = async (req, res) => {
     }
 
     const { baseUrl } = requestedList;
-    const firstPage = await fetchLetterboxdPage(baseUrl);
+    const firstPage = await fetchLetterboxdPage(baseUrl, true);
     const lastPage = getLastPage(firstPage);
     const filmQueries = new Set();
 
     for (let page = 1; page <= lastPage; page++) {
       const $ = page === 1
         ? firstPage
-        : await fetchLetterboxdPage(`${baseUrl}page/${page}/`);
+        : await fetchLetterboxdPage(`${baseUrl}page/${page}/`, true);
 
       $('[data-item-slug]').each((_, element) => {
         const slug = $(element).attr('data-item-slug');

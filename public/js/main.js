@@ -878,6 +878,16 @@ async function updateCombinedMovies(forceRefresh = false) {
   }
 
   const cacheKey = getMovieCacheKey(sourceIds, slugs);
+  if (forceRefresh) {
+    const currentSlugs = new Set(slugs);
+    moviesData = userState.movies.filter((movie) => currentSlugs.has(movie.slug));
+    userState.movies = moviesData;
+    userState.movieCacheKey = '';
+    saveUserState();
+    renderFilterOptions();
+    renderMovies();
+  }
+
   if (!forceRefresh && userState.movieCacheKey === cacheKey && userState.movies.length > 0) {
     moviesData = userState.movies;
     renderFilterOptions();
