@@ -3,6 +3,8 @@ const MAX_SAVED_LISTS = 20;
 const MAX_SAVED_FILMS = 10000;
 const MAX_SAVED_MOVIES = 800;
 const SHARED_LISTS_KEY = 'letterboxd_lists_v1';
+const LIST_CACHE_REVISION_KEY = 'letterboxd_list_cache_revision';
+const LIST_CACHE_REVISION = '2026-12-30-1';
 
 let moviesData = [];
 let activeUsername = '';
@@ -97,6 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadCountries();
   loadOriginCountryNames();
   loadLanguageNames();
+  refreshSavedListsAfterCacheRevision();
 });
 
 function createEmptyState() {
@@ -811,6 +814,41 @@ async function loadSelectedLists(forceRefresh) {
   } catch (error) {
     setStatus(`Error: ${error.message}`);
   }
+}
+
+async function refreshSavedListsAfterCacheRevision() {
+  if (localStorage.getItem(LIST_CACHE_REVISION_KEY) === LIST_CACHE_REVISION) return;
+
+  const selectedLists = userState.lists.filter(
+    (list) => userState.selectedListSlugs.includes(listKey(list))
+  );
+  if (selectedLists.length === 0) {
+    localStorage.setItem(LIST_CACHE_REVISION_KEY, LIST_CACHE_REVISION);
+    return;
+  }
+
+  selectedLists.forEach((list) => {
+    list.films = null;
+    list.updatedAt = 0;
+  });
+
+  const watchlistSlugs = new Set(
+    userState.includeWatchlist && userState.watchlist && Array.isArray(userState.watchlist.films)
+      ? userState.watchlist.films
+      : []
+  );
+  userState.movies = watchlistSlugs.size > 0
+    ? userState.movies.filter((movie) => watchlistSlugs.has(movie.slug))
+    : [];
+  userState.movieCacheKey = '';
+  moviesData = userState.movies;
+  localStorage.setItem(LIST_CACHE_REVISION_KEY, LIST_CACHE_REVISION);
+  saveUserState();
+  renderListSources();
+  renderFilterOptions();
+  renderMovies();
+
+  await loadSelectedLists(true);
 }
 
 async function scrapeList(list) {
