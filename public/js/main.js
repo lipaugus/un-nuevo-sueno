@@ -58,8 +58,8 @@ document.addEventListener('DOMContentLoaded', () => {
       await loadWatchlist(false);
     }
   });
-  document.getElementById('scrapeBtn').addEventListener('click', () => loadSelectedLists(false));
   document.getElementById('refreshListsBtn').addEventListener('click', () => loadSelectedLists(true));
+  document.getElementById('refreshDatesBtn').addEventListener('click', refreshMovieDates);
   document.getElementById('usernameInput').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') loadWatchlist(false);
   });
@@ -497,11 +497,14 @@ function renderListSources() {
 }
 
 function updateListButtons() {
-  const hasSelection = userState.selectedListSlugs.some(
-    (key) => userState.lists.some((list) => listKey(list) === key)
+  const selectedLists = userState.lists.filter(
+    (list) => userState.selectedListSlugs.includes(listKey(list))
   );
-  document.getElementById('scrapeBtn').disabled = !hasSelection;
-  document.getElementById('refreshListsBtn').disabled = !hasSelection && !userState.includeWatchlist;
+  const hasSelectedSources = selectedLists.length > 0 || userState.includeWatchlist;
+  const hasCachedSources = selectedLists.some((list) => Array.isArray(list.films)) ||
+    (userState.includeWatchlist && userState.watchlist && Array.isArray(userState.watchlist.films));
+  document.getElementById('refreshListsBtn').disabled = !hasSelectedSources;
+  document.getElementById('refreshDatesBtn').disabled = !hasCachedSources;
 }
 
 function removeList(key) {
@@ -778,6 +781,17 @@ async function loadSelectedLists(forceRefresh) {
   } catch (error) {
     setStatus(`Error: ${error.message}`);
   }
+}
+
+async function refreshMovieDates() {
+  const hasCachedSources = getSelectedSources().length > 0;
+  if (!hasCachedSources) {
+    setStatus('Primero carga la Watchlist o las listas seleccionadas.');
+    return;
+  }
+
+  setProgress(5, 'Actualizando datos y fechas de TMDB...');
+  await updateCombinedMovies(true);
 }
 
 async function refreshSavedListsAfterCacheRevision() {
